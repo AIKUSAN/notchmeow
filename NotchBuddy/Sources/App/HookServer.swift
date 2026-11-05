@@ -2042,6 +2042,9 @@ def main():
         if tool != 'AskUserQuestion':
             return  # Not an AskUserQuestion invocation — exit cleanly (no output)
         payload['nm_kind'] = 'ask_user_question'
+        # A question from a Claude Code session in the Claude desktop app is tagged as the other events are (B8), so the app knows its host.
+        if not payload.get('nm_agent') and os.environ.get('CLAUDE_CODE_ENTRYPOINT') == 'claude-desktop':
+            payload['nm_agent'] = 'claude-desktop'
         env = os.environ
         payload.setdefault('term_program', env.get('TERM_PROGRAM', ''))
         payload.setdefault('iterm_session_id', env.get('ITERM_SESSION_ID', ''))
@@ -2318,6 +2321,9 @@ def main():
         if tool != 'AskUserQuestion':
             return  # Not an AskUserQuestion invocation — exit cleanly (no output)
         payload['nm_kind'] = 'ask_user_question'
+        # A question from a Claude Code session in the Claude desktop app is tagged as the other events are (B8), so the app knows its host.
+        if not payload.get('nm_agent') and os.environ.get('CLAUDE_CODE_ENTRYPOINT') == 'claude-desktop':
+            payload['nm_agent'] = 'claude-desktop'
         env = os.environ
         payload.setdefault('term_program', env.get('TERM_PROGRAM', ''))
         payload.setdefault('iterm_session_id', env.get('ITERM_SESSION_ID', ''))

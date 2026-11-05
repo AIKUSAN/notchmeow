@@ -144,5 +144,70 @@ while IFS= read -r line; do
     esac
 done < <(python3 -I "$TEST_DIR/statusline-test.py" "$TEST_DIR" "$SOCK_HOME")
 
+# B8: a Claude Code session from the Claude desktop app is answered from the notch like any Claude Code session. Its --ask question is tagged claude-desktop as its other events
+# are (before B8 the --ask branch returned before the tag), and a PermissionRequest from it gets Claude Code's own decision shapes back. Without an answer the relay prints nothing.
+cat > "$TEST_DIR/desktop-test.py" <<'PY'
+import json, os, socket, subprocess, sys
+test_dir, home = sys.argv[1], sys.argv[2]
+SOCKS = {"github": "Library/Application Support/NotchMeow/nm.sock",
+         "appstore": "Library/Containers/io.github.aikusan.notchmeow.store/Data/nm.sock"}
+DESK = {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}
+QUESTION = {"questions": [{"question": "Which one?", "header": "Pick", "multiSelect": False,
+                           "options": [{"label": "A", "description": ""}, {"label": "B", "description": ""}]}]}
+ASK = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": "/tmp/p", "tool_name": "AskUserQuestion", "tool_input": QUESTION}
+RULES = [{"type": "addRules", "rules": [{"toolName": "Bash"}], "behavior": "allow", "destination": "session"}]
+PERM = {"hook_event_name": "PermissionRequest", "session_id": "s1", "cwd": "/tmp/p", "tool_name": "Bash", "tool_input": {"command": "ls"}, "permission_suggestions": RULES}
+def run(label, rel, args, payload, reply, extra_env):
+    path = os.path.join(home, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path): os.remove(path)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(path); srv.listen(1); srv.settimeout(5)
+    env = {"HOME": home, "PATH": os.environ.get("PATH", ""), **extra_env}
+    p = subprocess.Popen([sys.executable, "-I", f"{test_dir}/nm-hook-{label}.py", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    p.stdin.write(json.dumps(payload).encode()); p.stdin.close()
+    sent = None
+    try:
+        conn, _ = srv.accept(); conn.settimeout(5)
+        buf = b""
+        while b"\n" not in buf:
+            chunk = conn.recv(4096)
+            if not chunk: break
+            buf += chunk
+        sent = json.loads(buf.decode())
+        conn.sendall((json.dumps(reply) + "\n").encode()); conn.close()
+    except Exception as e:
+        sent = repr(e)
+    out = p.stdout.read(); p.wait(10); srv.close()
+    return sent, out
+def hso(out):
+    try: return json.loads(out.decode()).get("hookSpecificOutput", {})
+    except Exception: return {}
+def say(ok, text): print(("PASS " if ok else "FAIL ") + text)
+for label, rel in SOCKS.items():
+    sent, out = run(label, rel, ["--ask"], ASK, {"permissionDecision": "answer", "answers": {"Which one?": "B"}}, DESK)
+    say(isinstance(sent, dict) and sent.get("nm_kind") == "ask_user_question" and sent.get("nm_agent") == "claude-desktop", f"{label}: a Claude app question is tagged claude-desktop (got {sent!r:.120})")
+    h = hso(out)
+    say(h.get("permissionDecision") == "allow" and h.get("updatedInput", {}).get("answers") == {"Which one?": "B"}, f"{label}: and its answer from the notch goes back as Claude Code's own (got {out!r:.160})")
+    sent, out = run(label, rel, ["--ask"], ASK, {"permissionDecision": "ask"}, {})
+    say(isinstance(sent, dict) and "nm_agent" not in sent and out == b"", f"{label}: a terminal question stays untagged, and ask prints nothing (got {out!r})")
+    for reply, check, name in [
+        ("allow",  lambda h: h.get("decision") == {"behavior": "allow"}, "allow is a plain allow"),
+        ("always", lambda h: h.get("decision", {}).get("behavior") == "allow" and h.get("decision", {}).get("updatedPermissions") == RULES, "always keeps Claude Code's suggested rule"),
+        ("deny",   lambda h: h.get("decision", {}).get("behavior") == "deny", "deny is a deny"),
+    ]:
+        sent, out = run(label, rel, [], PERM, {"permissionDecision": reply}, DESK)
+        h = hso(out)
+        say(isinstance(sent, dict) and sent.get("nm_agent") == "claude-desktop" and h.get("hookEventName") == "PermissionRequest" and check(h), f"{label}: a Claude app request, {name} (got {out!r:.160})")
+    sent, out = run(label, rel, [], PERM, {"permissionDecision": "ask"}, DESK)
+    say(out == b"", f"{label}: a Claude app request answered ask prints nothing, so the app shows its own prompt (got {out!r})")
+PY
+while IFS= read -r line; do
+    case "$line" in
+        PASS*) pass=$((pass + 1)); echo "✓ ${line#PASS }" ;;
+        FAIL*) fail=$((fail + 1)); echo "✗ ${line#FAIL }" ;;
+    esac
+done < <(python3 -I "$TEST_DIR/desktop-test.py" "$TEST_DIR" "$SOCK_HOME")
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
