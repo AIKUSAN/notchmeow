@@ -172,6 +172,11 @@ struct MusicFollow: Equatable, Sendable {
         case .next: verb = "next track"
         case .previous: verb = app == .appleMusic ? "back track" : "previous track"
         }
+        return tell(verb, to: app)
+    }
+
+    /// One command to a running app: the script checks again on its own that the app runs, so it never launches it.
+    static func tell(_ verb: String, to app: MusicApp) -> String {
         let id = app.bundleId
         return """
         if application id "\(id)" is running then
@@ -229,8 +234,8 @@ struct MusicFollow: Equatable, Sendable {
         return lastDenied
     }
 
-    /// Open shows the shown app; with nothing shown, Apple Music as it always did.
-    static func openApp(shown: MusicApp?) -> MusicApp { shown ?? .appleMusic }
+    /// Open shows the shown app; with nothing shown, the last app shown (memory only), else Apple Music as it always did.
+    static func openApp(shown: MusicApp?, lastShown: MusicApp? = nil) -> MusicApp { shown ?? lastShown ?? .appleMusic }
 
     /// The Automation grant is recorded only for an app that was running before its script and still is after it.
     static func grantRecorded(runningBefore: Bool, runningAfter: Bool) -> Bool { runningBefore && runningAfter }

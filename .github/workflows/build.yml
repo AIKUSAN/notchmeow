@@ -246,6 +246,9 @@ jobs:
       - name: Music pill rules (MusicFollow)
         run: bash scripts/test-music-follow.sh
 
+      - name: Music card rules (MusicCard, option C)
+        run: bash scripts/test-music-card.sh
+
       - name: Music pill wiring (source pins of the controller, the views and the binary check)
         run: bash scripts/test-music-wiring.sh
 

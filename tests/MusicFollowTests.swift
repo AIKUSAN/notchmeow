@@ -97,8 +97,9 @@ enum MusicFollowTests {
         CT.check("and no track", p.shownTrack, nil)
         CT.checkTrue("and nothing plays", !p.isPlaying)
 
-        CT.section("Open shows the shown app; with nothing shown, Apple Music as today")
-        CT.check("Open: the shown app, else Apple Music", [MusicFollow.openApp(shown: .spotify), MusicFollow.openApp(shown: .appleMusic), MusicFollow.openApp(shown: nil)], [.spotify, .appleMusic, .appleMusic])
+        CT.section("Open shows the shown app; with nothing shown, the last app shown, else Apple Music as before")
+        CT.check("Open: the shown app, else the last shown, else Apple Music", [MusicFollow.openApp(shown: .spotify, lastShown: .appleMusic), MusicFollow.openApp(shown: .appleMusic), MusicFollow.openApp(shown: nil, lastShown: .spotify), MusicFollow.openApp(shown: nil, lastShown: nil)], [.spotify, .appleMusic, .spotify, .appleMusic])
+        CT.check("a command to a running app", MusicFollow.tell("next track", to: .spotify), "if application id \"com.spotify.client\" is running then\n    tell application id \"com.spotify.client\" to next track\nend if")
 
         CT.section("the Automation grant is recorded only for an app that was running before and after")
         CT.check("running before and after", MusicFollow.grantRecorded(runningBefore: true, runningAfter: true), true)

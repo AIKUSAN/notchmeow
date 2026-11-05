@@ -44,6 +44,7 @@
 		0BA232BEAF3AD055583D935F /* ProjectsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D759846B73929534F67CF1 /* ProjectsScreen.swift */; };
 		0BABAF3C874C5F1F8DF0DDDB /* ShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B153978B80C7E1027F0BA9 /* ShelfView.swift */; };
 		0C5493F7F0A00A2AE79F3511 /* ClaudeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83D5410BD030B243ADDCFF4 /* ClaudeService.swift */; };
+		0D453F54A65C8C2461987DB1 /* MusicCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F521022885FED0A87A451DF4 /* MusicCard.swift */; };
 		0DA5F77C8E69E228C16DE4FB /* CatFileRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4319D2156CE114E079A53B9 /* CatFileRule.swift */; };
 		0DBC9599B5A01AC2FEF62D1E /* CompanionFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B029648F21540DFBE66AF5D3 /* CompanionFiles.swift */; };
 		0DF23246E0A92FA83497E8FF /* CatSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 059FA309DECF9AA52BD4D2FA /* CatSettingsView.swift */; };
@@ -471,6 +472,7 @@
 		D40B84D9A96023086A984666 /* ClaudeHookRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B1298E4DAA2C649043BB4E /* ClaudeHookRouting.swift */; };
 		D58B1E93AF65DE404C40E21E /* PillCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B6A38B5686C4A1F15AB5D29 /* PillCatalog.swift */; };
 		D5E1EB969795DAC9013C1D7F /* CatSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F618FF36FF902B5BB05E6E /* CatSettingsStore.swift */; };
+		D628BC2D4DF92F34B641D3BE /* MusicCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F521022885FED0A87A451DF4 /* MusicCard.swift */; };
 		D71CE24AF46C0F88CEBD65C9 /* FileDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3232F258523DD8D09B670363 /* FileDropView.swift */; };
 		D745B70C9D8801298B923FBE /* HookServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D8DD79C3DD9BBC584B3CB2 /* HookServer.swift */; };
 		D861479F6E7EAD07A6AC2105 /* ClaudePlanGauge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BF22817EC70748F2D1FB2E7 /* ClaudePlanGauge.swift */; };
@@ -835,6 +837,7 @@
 		F4263B550838CC5614569D13 /* ClaudePlanCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudePlanCardView.swift; sourceTree = "<group>"; };
 		F4A13AEE6E06F46CEC9D908C /* UserIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserIdentity.swift; sourceTree = "<group>"; };
 		F4BCA774AF2476B7AE0BFA8B /* CodexProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexProvider.swift; sourceTree = "<group>"; };
+		F521022885FED0A87A451DF4 /* MusicCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicCard.swift; sourceTree = "<group>"; };
 		F57E03F4381FBEEBB29DC429 /* CatKittenDraw.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatKittenDraw.swift; sourceTree = "<group>"; };
 		F59D854B215A0233D71B8B4C /* CatCast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatCast.swift; sourceTree = "<group>"; };
 		F7304207CF9CAFBA47D450B2 /* ClaudeCodeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeEngine.swift; sourceTree = "<group>"; };
@@ -1004,6 +1007,7 @@
 				9A739576357023CD5BBB6385 /* LinkViews.swift */,
 				8790ACE9F73BD74640A0F20C /* LocalChat.swift */,
 				70F661DE10AB458743B8E996 /* MotionProfiles.swift */,
+				F521022885FED0A87A451DF4 /* MusicCard.swift */,
 				4F142FB3952B5F0639383047 /* MusicController.swift */,
 				AB73A27338BD32CB45CAA27F /* MusicFollow.swift */,
 				B89DA1A0C21AE3535A1760BB /* N8nPoller.swift */,
@@ -1466,6 +1470,7 @@
 				F416740C729A1922B3CFD276 /* ModelProvider.swift in Sources */,
 				DEEBB453D1D9823D0B318C19 /* ModelRouter.swift in Sources */,
 				F2BFFE88954DE70BDC124432 /* MotionProfiles.swift in Sources */,
+				0D453F54A65C8C2461987DB1 /* MusicCard.swift in Sources */,
 				5C6D0BC8C546718CAA82BF90 /* MusicController.swift in Sources */,
 				98291B39C95F1AD0D071C061 /* MusicFollow.swift in Sources */,
 				0A267EE2955C7AD8E02A296C /* N8nPoller.swift in Sources */,
@@ -1750,6 +1755,7 @@
 				E124A8DA01236EAFAFB689A2 /* ModelProvider.swift in Sources */,
 				7B53CBECEE4FDEFC82F80EA8 /* ModelRouter.swift in Sources */,
 				926DF0B8048A7C1A94FC830E /* MotionProfiles.swift in Sources */,
+				D628BC2D4DF92F34B641D3BE /* MusicCard.swift in Sources */,
 				98BC47FE0D1050CCE95BBB1A /* MusicController.swift in Sources */,
 				00D58E30F881D03D6AE64111 /* MusicFollow.swift in Sources */,
 				B410A12419784C61D6AB692E /* N8nPoller.swift in Sources */,
