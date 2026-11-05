@@ -125,6 +125,9 @@ enum HookOriginWiringTests {
         CT.checkTrue("the question gets its own number, taken when the question is armed", hooks.contains("private var questionRequestNo: UInt64 = 0") && count("questionRequestNo &+= 1", in: hooks) == 1 && count("let requestNo = questionRequestNo", in: hooks) == 1)
         CT.checkTrue("the question timer fires only while the card still holds that number", hooks.contains("guard let self, self.pendingQuestionFD == captured, self.questionRequestNo == requestNo else { return }"))
 
+        CT.section("the permission handler's Projects wait: a Claude app request that gets no card names Claude App (the fix round, item 1)")
+        CT.check("the permission handler's wait is the step-back's host, else the card-less Claude App word; the question handler's stays as it was", [count("let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload[\"tool_name\"] as? String ?? \"\")", in: hooks), count("let waitIn = stepped?.host\n", in: hooks)], [1, 1])
+
         CT.finish()
     }
 }

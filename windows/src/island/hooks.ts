@@ -9,7 +9,7 @@ import { Sound } from "../core/sound";
 import { State } from "../core/state";
 import { toolState } from "../cat/base.ts";
 import { agentColor, agentPillName } from "../core/pills.ts";
-import { isClaudeDesktopTag } from "../core/openagent.ts";
+import { cardlessClaudeAppHost, isClaudeDesktopTag } from "../core/openagent.ts";
 import { FOREGROUND_WAIT_MS, focusEnabled, focusSessionKey, stepBackOrNone } from "../core/focusaware.ts";
 import type { FocusMark } from "../core/focusaware.ts";
 import { Hub } from "../sidekick/hub.ts";
@@ -287,8 +287,8 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
   // Every hook event the island takes starts the tuck-away count again (the place of AppState.touchPill on the Mac).
   island.agentActivity();
   // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back or that the one-card rule declines still counts as waiting. Memory only.
-  // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn).
-  State.projects.hook(payload, stepBack?.host);
+  // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn). A Claude app request that gets no card (AskUserQuestion, or another request's card is pending) is one too (B8).
+  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));
 
   const name = payload.hook_event_name ?? "";
   const cwd = payload.cwd ?? "";

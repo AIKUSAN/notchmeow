@@ -130,6 +130,13 @@ enum HookOriginTests {
         CT.check("the question's link names where the question goes back to (B8, owner decision 6)", [O.replyLink(rawAgent: "claude-desktop"), O.replyLink(rawAgent: ""), O.replyLink(rawAgent: "codex")], ["Reply in Claude App", "Reply in terminal", "Reply in terminal"])
         CT.check("the Sidekick's key for a Claude app session is its tag's pill, as sidekick-core's agentIdOf reads it; nil keeps the card's pill", [O.ledgerAgent(rawAgent: "claude-desktop"), O.ledgerAgent(rawAgent: ""), O.ledgerAgent(rawAgent: "codex")], ["agent_claude-desktop", nil, nil])
 
+        CT.section("a Claude app request that gets no card names Claude App for Projects (the fix round, item 1)")
+        CT.check("an AskUserQuestion from the Claude app is handed back, so its Projects wait is the Claude App's", [O.cardlessWaitHost(rawAgent: "claude-desktop", tool: "AskUserQuestion")], ["Claude App"])
+        CT.check("a Claude app Bash request gets its card, so the handler names no host for it", [O.cardlessWaitHost(rawAgent: "claude-desktop", tool: "Bash")], [nil])
+        CT.check("a terminal's or another agent's AskUserQuestion keeps the card wait: no host from this path", [O.cardlessWaitHost(rawAgent: "", tool: "AskUserQuestion"), O.cardlessWaitHost(rawAgent: "gemini", tool: "AskUserQuestion"), O.cardlessWaitHost(rawAgent: "codex", tool: "AskUserQuestion")], [nil, nil, nil])
+        CT.check("the tag is exact here too", [O.cardlessWaitHost(rawAgent: "Claude-Desktop", tool: "AskUserQuestion"), O.cardlessWaitHost(rawAgent: "claude-desktop-x", tool: "AskUserQuestion")], [nil, nil])
+        CT.check("an empty tool name is no question", [O.cardlessWaitHost(rawAgent: "claude-desktop", tool: "")], [nil])
+
         CT.finish()
     }
 }

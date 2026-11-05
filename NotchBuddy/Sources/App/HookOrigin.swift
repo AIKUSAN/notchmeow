@@ -123,6 +123,13 @@ enum HookOrigin {
     /// The pill the Sidekick's ledger files a session under, when it is not the card's pill: a Claude app session is `agent_claude-desktop` there (sidekick-core.js `agentIdOf`), nil otherwise.
     static func ledgerAgent(rawAgent: String) -> String? { isDesktop(rawAgent: rawAgent) ? desktopPill : nil }
 
+    /// The host a Claude app request's Projects wait names when the request gets no card: an AskUserQuestion from the app is handed back at once, so Projects counts it
+    /// as in-app ("Waiting in Claude App", 10 min), not as a card's wait. nil for every other request (its step-back's host, or the card wait, is the feed's).
+    static func cardlessWaitHost(rawAgent: String, tool: String) -> String? {
+        guard isDesktop(rawAgent: rawAgent), tool == "AskUserQuestion" else { return nil }
+        return hostName(pillId: desktopPill, termProgram: "", bundleId: "")
+    }
+
     /// The host the pill's tap brings forward. The session is the open card's on this pill, else the pill's current one (the last session that sent it an event).
     /// A session in `sessionHosts` answers with its own entry, an app or `.noApp`. An unknown one, or none, falls back to the pill's last host, and no host at all is VS Code's route.
     static func tapHost(cardSession: String?, currentSession: String?, sessionHosts: [String: TapHost], pillHost: String?) -> TapHost {

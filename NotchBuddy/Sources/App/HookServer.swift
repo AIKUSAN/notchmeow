@@ -653,7 +653,8 @@ final class HookServer: @unchecked Sendable {
         // The Projects registry counts the request before it is answered "ask" just below, a Claude App request included (Projects, P-mac).
         // Focus awareness: the session's app is in front, so its own prompt is the place to answer (FocusAwareApp); Projects counts it as "Waiting in <host>".
         let stepped = FocusAwareApp.stepBack(payload: payload, route: route, kind: (payload["tool_name"] as? String) == "AskUserQuestion" ? .question : .permission)
-        let waitIn = stepped?.host
+        // A Claude app request handed back without a card (an AskUserQuestion) waits in the app too: HookOrigin.cardlessWaitHost names it.
+        let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload["tool_name"] as? String ?? "")
         ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
         if stepped != nil {   // "ask" at once, no card, no sound
             Task.detached { [weak self] in

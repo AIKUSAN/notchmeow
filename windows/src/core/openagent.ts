@@ -21,6 +21,21 @@ export function openRoute(pillId: string | null | undefined, claudeApp: boolean,
   return "other";
 }
 
+/**
+ * The host a Claude app permission request waits in when it gets no card: an AskUserQuestion (no question card here, handed back at once) or a request while another
+ * request's card is pending (one card, one request; `pendingRequestId` is that card's request, null when none). Projects counts it as in-app ("Waiting in Claude App"),
+ * as the Mac does (HookOrigin.cardlessWaitHost). Undefined for every other event and session.
+ */
+export function cardlessClaudeAppHost(
+  payload: { hook_event_name?: string; nm_agent?: string | null; tool_name?: string; request_id?: string },
+  pendingRequestId: string | null,
+): string | undefined {
+  if (payload.hook_event_name !== "PermissionRequest" || !isClaudeDesktopTag(payload.nm_agent)) return undefined;
+  const requestId = payload.request_id ?? "";
+  const handedBack = payload.tool_name === "AskUserQuestion" || (pendingRequestId !== null && pendingRequestId !== requestId);
+  return handedBack ? "Claude App" : undefined;
+}
+
 /** The primary button of the finished card and of a Sidekick nudge about `pillId`: its label and what it starts, or null when there is no such button (Linux, for a session from the Claude app). */
 export function finishedAction(pillId: string | null | undefined, claudeApp: boolean, claudeAppHost: boolean): { label: string; kind: "claude-app" | "terminal" } | null {
   if (pillId === "integration_claude" && claudeAppHost) return claudeApp ? { label: "Open Claude", kind: "claude-app" } : null;
