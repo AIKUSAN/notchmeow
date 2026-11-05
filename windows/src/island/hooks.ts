@@ -286,7 +286,7 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
   Hub.sk?.hook(payload);
   // Every hook event the island takes starts the tuck-away count again (the place of AppState.touchPill on the Mac).
   island.agentActivity();
-  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back or that the one card turns away still counts as waiting. Memory only.
+  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back or that the one-card rule declines still counts as waiting. Memory only.
   // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn).
   State.projects.hook(payload, stepBack?.host);
 

@@ -23,3 +23,7 @@ test("the page drops the card only for its own request, and through the one path
   assert.match(hooks, /pendingTimeout = window\.setTimeout\(\(\) => dropPendingCard\(island\), 110_000\);/);
   assert.doesNotMatch(body, /approvalDecision|approvalAck/, "an expiry never answers anything");
 });
+
+test("the relay never half-closes before it reads its answer (relay_gone relies on it)", () => {
+  assert.doesNotMatch(read("hook/src/main.rs"), /shutdown\(/);
+});

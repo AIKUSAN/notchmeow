@@ -391,7 +391,7 @@ enum ProjectsRegistry {
 
     // MARK: - States in time
 
-    /// An ask still open at `now`: an in-app ask (the Claude App, or a stepped-back wait) lasts APP_WAIT_MS; on a notch card a question lasts
+    /// An ask still open at `now`: an in-app ask (a stepped-back wait, from any session) lasts APP_WAIT_MS; on a notch card a question lasts
     /// CARD_QUESTION_MS and an approval CARD_APPROVAL_MS. A clock behind the ask counts it as open.
     static func liveAsk(_ e: PJPending, now: Double) -> Bool {
         guard e.kind == "approval" || e.kind == "question" else { return false }

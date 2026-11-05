@@ -117,6 +117,8 @@ enum HookOriginWiringTests {
         CT.section("B8: the 115 s and 120 s timeouts are keyed on the request, not on its fd number (a finished request's fd is reused by the next connection)")
         let approvalTimerAt = at("let token = state.pendingApproval?.token", in: hooks)
         CT.checkTrue("the approval's token is read before its 115 s timer is armed", approvalTimerAt > 0 && approvalTimerAt < at("DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in", in: hooks))
+        let approvalSetAt = at("state.pendingApproval = ApprovalInfo(", in: hooks)
+        CT.checkTrue("the approval timer reads its token after the card is set", approvalSetAt > 0 && approvalSetAt < approvalTimerAt)
         CT.check("the approval timer no longer trusts the fd number alone", count("guard let self, self.pendingApprovalFD == captured else { return }", in: hooks), 0)
         CT.checkTrue("the approval timer fires only while the card still holds that request's token", hooks.contains("guard let self, let token, self.pendingApprovalFD == captured, AppState.shared.pendingApproval?.token == token else { return }"))
         CT.check("the question timer no longer trusts the fd number alone", count("guard let self, self.pendingQuestionFD == captured else { return }", in: hooks), 0)

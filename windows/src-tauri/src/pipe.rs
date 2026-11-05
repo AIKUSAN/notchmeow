@@ -399,4 +399,19 @@ mod tests {
         assert_eq!(decide_or_hang_up("t5", &mut ours, &mut rx).await, None);
         assert!(t0.elapsed() < ACK_TIMEOUT, "ended by the hang-up, not by the missed ack");
     }
+
+    /// The real Unix socket, as the Linux relay uses it: a relay that sent its line and keeps its socket open is still waiting, the server's answer reaches it, and a close is seen.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_unix_relay_with_its_socket_open_is_waiting_and_its_hang_up_is_seen() {
+        let (mut ours, mut theirs) = tokio::net::UnixStream::pair().unwrap();
+        theirs.write_all(b"{\"x\":1}\n").await.unwrap();
+        assert!(tokio::time::timeout(Duration::from_millis(300), relay_gone(&mut ours)).await.is_err(), "an open relay is still waiting");
+        ours.write_all(b"allow\n").await.unwrap();
+        let mut got = [0u8; 6];
+        tokio::time::timeout(Duration::from_secs(1), theirs.read_exact(&mut got)).await.expect("the relay hears the answer").unwrap();
+        assert_eq!(&got, b"allow\n");
+        drop(theirs);
+        tokio::time::timeout(Duration::from_secs(1), relay_gone(&mut ours)).await.expect("then the hang-up is seen");
+    }
 }

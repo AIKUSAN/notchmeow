@@ -330,7 +330,7 @@ function registryApply(registry, ev) {
 }
 api.registryApply = registryApply;
 
-/** An ask still open at `now`: an in-app ask (a stepped-back wait, `inApp`, a Claude App session's included; a Claude App ask on a card is a card wait, B8) lasts APP_WAIT_MS; on a notch card a question lasts CARD_QUESTION_MS and an approval CARD_APPROVAL_MS (the hooks' own waits). A clock behind the ask counts it as open. Task 4 uses it too. */
+/** An ask still open at `now`: an in-app ask (a stepped-back wait, `inApp`, from any session) lasts APP_WAIT_MS; on a notch card a question lasts CARD_QUESTION_MS and an approval CARD_APPROVAL_MS (the hooks' own waits). A clock behind the ask counts it as open. Task 4 uses it too. */
 function liveAsk(e, now) {
   if (!isObj(e) || (e.kind !== 'approval' && e.kind !== 'question')) return false;
   const wait = e.inApp === true ? api.APP_WAIT_MS : e.kind === 'approval' ? api.CARD_APPROVAL_MS : api.CARD_QUESTION_MS;
