@@ -16,6 +16,7 @@ import { Hub } from "../sidekick/hub.ts";
 import { kittenEventOf } from "./subagents.ts";
 import { StopTimers } from "./stoptimers.ts";
 import { approvalTarget, lastPathComponent, stepLabel } from "../core/steps.ts";
+import { ExpiredIds } from "../core/expiredids.ts";
 import type { Island } from "./island";
 
 const CLAUDE_ID = "integration_claude";
@@ -28,6 +29,9 @@ const chatTimeouts = new Map<string, number>();
 
 /** The return to idle that Stop arms, per pill: the next turn cancels it, or it would flip the pill to idle in the middle of that turn. */
 const stopTimers = new StopTimers();
+
+/** The requests Rust gave up on (`approval-expired`): a card for one of them, built after the expiry, would wait for a decision nobody can give (B8 fix round). */
+const expiredApprovals = new ExpiredIds();
 
 /** The part of a hook event the island reads (the relay forwards the whole JSON). */
 export interface HookPayload {
@@ -85,6 +89,8 @@ export function registerHookHandlers(island: Island) {
   // Rust stopped waiting for a request with no decision (the ack missed, its 108 s, a decline, or the relay hung up because the agent took the answer in its own app):
   // a card still up for that request would be lying (B8; upstream F5, #857).
   void onEvent<string>("approval-expired", (requestId) => {
+    // It can arrive before the card is built (takeHook waits for the foreground app first): the id is kept, so that card never shows.
+    expiredApprovals.remember(requestId);
     if (State.pendingApproval?.requestId !== requestId) return;
     dropPendingCard(island);
   });
@@ -436,6 +442,8 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       break;
 
     case "PermissionRequest": {
+      // Rust already gave up on this request (its expiry came first): no card, and no decline, since Rust has finished it.
+      if (payload.request_id && expiredApprovals.has(payload.request_id)) break;
       // Focus awareness: the session's app is in front, so its own prompt is the place to answer. Declined at once (the agent asks there): no card, no sound, nothing opens.
       if (stepBack) {
         if (payload.request_id) void Bridge.approvalDecline(payload.request_id);

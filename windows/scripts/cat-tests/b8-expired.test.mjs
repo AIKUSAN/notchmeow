@@ -27,3 +27,33 @@ test("the page drops the card only for its own request, and through the one path
 test("the relay never half-closes before it reads its answer (relay_gone relies on it)", () => {
   assert.doesNotMatch(read("hook/src/main.rs"), /shutdown\(/);
 });
+
+// B8 fix round, item 2: an expiry that arrives before the card is built (takeHook awaits the foreground read, Rust gives up at 800 ms) is remembered.
+test("the page keeps the ids of expired requests, and the listener remembers an expiry that matches no card", () => {
+  assert.match(hooks, /import \{ ExpiredIds \} from "\.\.\/core\/expiredids\.ts";/);
+  assert.match(hooks, /const expiredApprovals = new ExpiredIds\(\);/);
+  const at = hooks.indexOf('void onEvent<string>("approval-expired"');
+  const body = hooks.slice(at, hooks.indexOf("});", at));
+  const remember = body.indexOf("expiredApprovals.remember(requestId);");
+  assert.ok(remember > 0, "the listener remembers the id");
+  assert.ok(remember < body.indexOf("if (State.pendingApproval?.requestId !== requestId) return;"), "it is remembered before the match can return");
+});
+
+test("the matching expiry still drops the card through dropPendingCard, after the match check", () => {
+  const at = hooks.indexOf('void onEvent<string>("approval-expired"');
+  const body = hooks.slice(at, hooks.indexOf("});", at));
+  const match = body.indexOf("if (State.pendingApproval?.requestId !== requestId) return;");
+  assert.ok(match > 0 && body.indexOf("dropPendingCard(island);") > match, "a match drops the card");
+});
+
+test("the PermissionRequest case skips the card of a remembered expired request, first, and never declines it", () => {
+  const caseAt = hooks.indexOf('case "PermissionRequest": {');
+  assert.ok(caseAt > 0, "the case exists");
+  const check = hooks.indexOf("expiredApprovals.has(", caseAt);
+  assert.ok(check > caseAt, "the case checks the memory");
+  assert.ok(check < hooks.indexOf("if (stepBack) {", caseAt), "before the step-back branch");
+  assert.ok(check < hooks.indexOf("State.pendingApproval = {", caseAt), "before the card is built");
+  const guard = hooks.slice(check, hooks.indexOf("break;", check) + "break;".length);
+  assert.match(guard, /expiredApprovals\.has\(payload\.request_id\)\)\s*break;/);
+  assert.doesNotMatch(guard, /approvalDecline/, "Rust already finished the request; a decline would only log 'no pending request'");
+});
