@@ -28,6 +28,10 @@ enum ClaudeCodeWiringTests {
         let open = body(of: "open", in: service)
         T.checkTrue("open marks the chat's Claude Code session when a stored message carries a file",
                     open.contains("stored.messages.contains(where: { !$0.files.isEmpty }) { claudeSession.markFile() }"))
+        T.checkTrue("open restores the chat's file state for File questions when a stored message carries a file",
+                    open.contains("{ conversation.restoreFile() }"))
+        let clear = body(of: "clearConversation", in: service)
+        T.checkTrue("clearConversation starts the model's conversation over", clear.contains("conversation = Conversation()"))
     }
 
     /// The quick-action hold (Task 5): Fix and Rewrite run at no tools, an Explain chat is held there until the picker is used, and only a pick, a cleared
