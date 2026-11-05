@@ -114,6 +114,15 @@ enum HookOriginWiringTests {
         CT.checkTrue("(d) the final line is held with the state: Stop, and every clear in processEvent but SessionEnd's, go through setFinalLine", count("state.setFinalLine(id: agentId, finalText)", in: hooks) == 1 && count("state.setFinalLine(id: agentId, nil)", in: hooks) == 3 && count(".finalLine = ", in: hooks) == 1)
         CT.checkTrue("(d) setFinalLine holds the line while a card waits on a pill with a held state, and writes it otherwise; the release applies it with the state", app.contains("func setFinalLine(id: String, _ line: String?) {") && app.contains("if cardWaiting(on: id), heldPills[id] != nil { heldPills[id]?.finalLine = line } else { tasks[idx].finalLine = line }") && app.contains("if let held { tasks[idx].finalLine = held.finalLine }"))
 
+        CT.section("B8: the 115 s and 120 s timeouts are keyed on the request, not on its fd number (a finished request's fd is reused by the next connection)")
+        let approvalTimerAt = at("let token = state.pendingApproval?.token", in: hooks)
+        CT.checkTrue("the approval's token is read before its 115 s timer is armed", approvalTimerAt > 0 && approvalTimerAt < at("DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in", in: hooks))
+        CT.check("the approval timer no longer trusts the fd number alone", count("guard let self, self.pendingApprovalFD == captured else { return }", in: hooks), 0)
+        CT.checkTrue("the approval timer fires only while the card still holds that request's token", hooks.contains("guard let self, let token, self.pendingApprovalFD == captured, AppState.shared.pendingApproval?.token == token else { return }"))
+        CT.check("the question timer no longer trusts the fd number alone", count("guard let self, self.pendingQuestionFD == captured else { return }", in: hooks), 0)
+        CT.checkTrue("the question gets its own number, taken when the question is armed", hooks.contains("private var questionRequestNo: UInt64 = 0") && count("questionRequestNo &+= 1", in: hooks) == 1 && count("let requestNo = questionRequestNo", in: hooks) == 1)
+        CT.checkTrue("the question timer fires only while the card still holds that number", hooks.contains("guard let self, self.pendingQuestionFD == captured, self.questionRequestNo == requestNo else { return }"))
+
         CT.finish()
     }
 }

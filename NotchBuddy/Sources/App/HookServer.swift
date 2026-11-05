@@ -41,6 +41,7 @@ final class HookServer: @unchecked Sendable {
     private var pendingApprovalFD: Int32 = -1         // held open while user decides
     private var approvalFDSource: (any DispatchSourceRead)? = nil  // monitors pendingApprovalFD
     private var pendingQuestionFD: Int32 = -1         // held open while user answers AskUserQuestion
+    private var questionRequestNo: UInt64 = 0         // one per question request: its 120 s timer checks it, since an fd number is reused by the next connection
     private var questionFDSource: (any DispatchSourceRead)? = nil  // monitors pendingQuestionFD
     private var focusBeforeQuestion: String? = nil    // saved focus to restore after question
     private var activeSessionId: String? = nil        // current Claude Code session
@@ -746,9 +747,11 @@ final class HookServer: @unchecked Sendable {
 
         // 115s safety timeout — show a note and cancel without sending a decision.
         // nm-hook reads EOF from the cancel handler's close and exits; Claude Code / Codex re-asks.
+        // The fd number alone is not enough: a finished request's fd is reused by the next connection, so the timer also needs this request's token.
         let captured = fd
+        let token = state.pendingApproval?.token
         DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in
-            guard let self, self.pendingApprovalFD == captured else { return }
+            guard let self, let token, self.pendingApprovalFD == captured, AppState.shared.pendingApproval?.token == token else { return }
             self.dismissApprovalCard(note: HookOrigin.note(host: host, stillWaiting: true))
         }
     }
@@ -1002,6 +1005,7 @@ final class HookServer: @unchecked Sendable {
             }
         }
         pendingQuestionFD = fd
+        questionRequestNo &+= 1
         activeSessionId = sessionId
         state.questionPillId = pillId
         state.questionReplyLink = HookOrigin.replyLink(rawAgent: rawAgent)
@@ -1026,9 +1030,11 @@ final class HookServer: @unchecked Sendable {
         source.resume()
         questionFDSource = source
 
+        // The fd number alone is not enough (a finished question's fd is reused by the next connection): the timer also needs this question's number.
         let captured = fd
+        let requestNo = questionRequestNo
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
-            guard let self, self.pendingQuestionFD == captured else { return }
+            guard let self, self.pendingQuestionFD == captured, self.questionRequestNo == requestNo else { return }
             // Send "ask" so nm-hook exits cleanly; Claude Code re-asks in terminal.
             let askFD = self.pendingQuestionFD
             self.pendingQuestionFD = -1
