@@ -155,6 +155,10 @@ enum MusicWiringTests {
         CT.checkTrue("it looks for the marker and for Spotify's bundle ID", binary.contains("has NM_MUSIC_FOLLOWS_SPOTIFY && music=1") && binary.contains("has com.spotify.client && spotify=1"))
         CT.checkTrue("release and debug require both", binary.contains("[ \"$music\" = 1 ] && [ \"$spotify\" = 1 ]") && count("[ \"$music\" = 1 ] && [ \"$spotify\" = 1 ]", in: binary) == 2)
         CT.checkTrue("the App Store build requires neither", binary.contains("[ \"$music\" = 0 ] && [ \"$spotify\" = 0 ]"))
+        CT.checkTrue("it looks for the cover fetch's marker", binary.contains("has NM_MUSIC_ARTWORK_FETCH && musicart=1"))
+        CT.check("release and debug require it", count("[ \"$musicart\" = 1 ] ||", in: binary), 2)
+        CT.checkTrue("the App Store build must not have it", binary.contains("[ \"$musicart\" = 0 ] ||"))
+        CT.checkTrue("the marker is kept alive in the loader", source("MusicArtworkLoader.swift").contains("session.sessionDescription = Self.marker"))
 
         CT.finish()
     }

@@ -57,7 +57,7 @@ GitHub build only, as today: the controller and the new rules file are under `#i
 
 ## Privacy
 
-Title, artist and album live in `MusicController`'s memory and the pill's name, and nothing else: no log line (`appendAppLog`, `print`, `NSLog`, `Logger`), no UserDefaults, no file, no network. The only stored values are the two grant flags (booleans). A distributed notification can be posted by any process, so a fake one can change what the pill shows, nothing more: it never triggers a script.
+Title, artist and album live in `MusicController`'s memory and the pill's name, and nothing else: no log line (`appendAppLog`, `print`, `NSLog`, `Logger`), no UserDefaults, no file, no network (option C, 2026-11-05: the open island's card fetches a Spotify cover from Spotify's image servers, by the address Spotify's own script gives, and keeps covers in memory only). The only stored values are the two grant flags (booleans). A distributed notification can be posted by any process, so a fake one can change what the pill shows, nothing more: it never triggers a control, and only while the open island's card is on screen can a new track in one cause one read of that app, if it runs and Automation is already granted (option C).
 
 ## Windows and Linux
 
