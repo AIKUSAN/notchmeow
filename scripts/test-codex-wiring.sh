@@ -8,7 +8,7 @@ TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/notchmeow-codex-wiring.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 export NM_LOG_DIR="$TEST_DIR/logs"   # tests never write to ~/Library/Logs
 swiftc -swift-version 6 -D DEBUG \
-    NotchBuddy/Sources/App/AI/Core/*.swift \
+    NotchBuddy/Sources/App/AI/Core/*.swift NotchBuddy/Sources/App/HookOwnership.swift \
     NotchBuddy/Sources/App/AppLog.swift \
     tests/AITestSupport.swift tests/CodexWiringTests.swift \
     -o "$TEST_DIR/CodexWiringTests"

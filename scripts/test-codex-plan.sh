@@ -11,7 +11,7 @@ for test in tests/Codex*Tests.swift; do
     [ "$(basename "$test")" = CodexWiringTests.swift ] && continue
     name="$(basename "$test" .swift)"
     swiftc -swift-version 6 -D DEBUG \
-        NotchBuddy/Sources/App/AI/Core/*.swift \
+        NotchBuddy/Sources/App/AI/Core/*.swift NotchBuddy/Sources/App/HookOwnership.swift \
         NotchBuddy/Sources/App/AppLog.swift \
         tests/AITestSupport.swift "$test" \
         -o "$TEST_DIR/$name"

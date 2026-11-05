@@ -9,7 +9,7 @@ TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/notchmeow-ai-platform.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 export NM_LOG_DIR="$TEST_DIR/logs"   # tests never write to ~/Library/Logs
 swiftc -swift-version 6 -target "$(uname -m)-apple-macos15.0" -warnings-as-errors \
-    NotchBuddy/Sources/App/AI/Core/*.swift \
+    NotchBuddy/Sources/App/AI/Core/*.swift NotchBuddy/Sources/App/HookOwnership.swift \
     NotchBuddy/Sources/App/AI/Platform/NetworkMonitor.swift \
     NotchBuddy/Sources/App/AI/Platform/AppleOnDeviceProvider.swift \
     NotchBuddy/Sources/App/AppLog.swift \

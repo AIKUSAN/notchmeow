@@ -18,7 +18,7 @@ SERVER_PID=$!
 # time to bind and write its port — avoiding a busy-wait on fast machines.
 swiftc \
     NotchBuddy/Sources/App/LocalChat.swift \
-    NotchBuddy/Sources/App/AI/Core/*.swift \
+    NotchBuddy/Sources/App/AI/Core/*.swift NotchBuddy/Sources/App/HookOwnership.swift \
     NotchBuddy/Sources/App/AppLog.swift \
     NotchBuddy/Sources/App/ChatMarkdown.swift \
     tests/ChatParsingTests.swift \

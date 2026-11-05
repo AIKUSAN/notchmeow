@@ -65,12 +65,7 @@ extension ClaudeAgentReadiness {
     /// Whether Claude Code's settings carry a NotchMeow `PermissionRequest` hook (what `HookServer` installs).
     static func hooksInstalled(in settings: [String: Any]) -> Bool {
         guard let groups = (settings["hooks"] as? [String: Any])?["PermissionRequest"] as? [[String: Any]] else { return false }
-        return groups.contains { group in
-            (group["hooks"] as? [[String: Any]] ?? []).contains {
-                let command = $0["command"] as? String ?? ""
-                return command.contains("nm-hook") || command.contains("NotchMeow") || command.contains("notchmeow")
-            }
-        }
+        return HookOwnership.anyOurs(groups)
     }
 }
 
