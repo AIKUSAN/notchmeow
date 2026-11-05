@@ -12,7 +12,26 @@ enum ClaudeCodeWiringTests {
         messages()
         pins()
         quickHoldPins()
+        webOffPins()
         T.finish()
+    }
+
+    /// The web-off rule: the send path reads every turn of the chat (a file on an earlier message counts), and opening a saved chat that held a file marks
+    /// its Claude Code session, so a reopened chat keeps the web off (source pins).
+    static func webOffPins() {
+        T.section("The web-off rule reads every turn, and an opened chat with a file keeps it (source pins)")
+        let service = (try? String(contentsOfFile: "NotchBuddy/Sources/App/ClaudeService.swift", encoding: .utf8)) ?? ""
+        let hasFileLine = service.components(separatedBy: "\n").first { $0.contains("let hasFile =") } ?? ""
+        T.checkTrue("the hasFile line reads any turn of the conversation",
+                    hasFileLine.contains("conversation.turns.contains { !$0.files.isEmpty }"))
+        T.checkTrue("the hasFile line does not read only the newest turn", !hasFileLine.contains("turns.last"))
+        let open = body(of: "open", in: service)
+        T.checkTrue("open marks the chat's Claude Code session when a stored message carries a file",
+                    open.contains("stored.messages.contains(where: { !$0.files.isEmpty }) { claudeSession.markFile() }"))
+        T.checkTrue("open restores the chat's file state for File questions when a stored message carries a file",
+                    open.contains("{ conversation.restoreFile() }"))
+        let clear = body(of: "clearConversation", in: service)
+        T.checkTrue("clearConversation starts the model's conversation over", clear.contains("conversation = Conversation()"))
     }
 
     /// The quick-action hold (Task 5): Fix and Rewrite run at no tools, an Explain chat is held there until the picker is used, and only a pick, a cleared
@@ -136,7 +155,7 @@ enum ClaudeCodeWiringTests {
         let failed = body(of: "finish", in: service)
         let refusal = failed.range(of: "result.error?.code == ClaudeCodeError.toolsPresent")
         T.checkTrue("a run refused for its tools retires the chat's session (its id stays routed to the chat) and keeps a recap for the fresh one",
-                    refusal != nil && failed[refusal!.upperBound...].prefix(600).contains("quickClaudeSessions.insert(claudeSession.reset())")
+                    refusal != nil && failed[refusal!.upperBound...].prefix(600).contains("quickClaudeSessions.insert(claudeSession.restartAfterRefusal())")
                         && failed[refusal!.upperBound...].prefix(600).contains("claudeRecap = ClaudeCodeRecap.text(")
                         && failed[refusal!.upperBound...].prefix(600).contains("cancelChatApprovals()"))
         T.checkTrue("only the chat's current session, and the quick actions in flight (F3a-mac Task 8), are live", service.contains("var liveClaudeSessions: Set<String> { quickClaudeSessions.union([claudeSession.sessionID]) }"))

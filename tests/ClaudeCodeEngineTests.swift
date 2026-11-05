@@ -27,6 +27,8 @@ enum ClaudeCodeEngineTests {
         T.check("and its key is none", ClaudeCodeLevel.noTools.key, "none")
         T.check("none expects no tools in init", ClaudeCodeCommand.initTools(.noTools), [])
         T.check("the other levels do not check init", ClaudeCodeCommand.initTools(.chatOnly), nil)
+        T.check("Chat only with a dropped file expects no tools in init", ClaudeCodeCommand.initTools(.chatOnly, webOff: true), [])
+        T.check("Read-only with a dropped file does not check init", ClaudeCodeCommand.initTools(.readOnly(folder: "/x"), webOff: true), nil)
         let data = T.fixture("claude-code/expected-args.json")
         let chatFolder = data["chatFolder"] as! String
         T.check("model aliases", ClaudeCodeModel.allCases.map(\.rawValue), data["models"] as! [String])
@@ -35,7 +37,8 @@ enum ClaudeCodeEngineTests {
             let turn = ClaudeCodeTurn(level: level(c["level"] as! String, c["folder"] as? String),
                                       model: ClaudeCodeModel(rawValue: c["model"] as! String)!,
                                       sessionID: c["sessionId"] as! String, resume: c["resume"] as! Bool,
-                                      platform: ClaudeCodePlatform(rawValue: c["platform"] as! String)!)
+                                      platform: ClaudeCodePlatform(rawValue: c["platform"] as! String)!,
+                                      webOff: c["webOff"] as? Bool ?? false)
             let argv = ClaudeCodeCommand.arguments(turn)
             T.check(name, argv, c["argv"] as! [String])
             let cwd = ClaudeCodeCommand.workingDirectory(turn, chatFolder: chatFolder)

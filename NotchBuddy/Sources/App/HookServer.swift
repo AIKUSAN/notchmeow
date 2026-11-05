@@ -1212,7 +1212,7 @@ final class HookServer: @unchecked Sendable {
                 if let hookList = matcher["hooks"] as? [[String: Any]] {
                     for hook in hookList {
                         if let cmd = hook["command"] as? String,
-                           cmd.contains("NotchMeow") || cmd.contains("notchmeow") {
+                           HookOwnership.isOurs(cmd) {
                             hasNotchMeowHooks = true
                             if let timeout = hook["timeout"] as? Int, timeout < 120 { return true }
                         }
@@ -1228,7 +1228,7 @@ final class HookServer: @unchecked Sendable {
                 (m["matcher"] as? String) == "AskUserQuestion"
                 && (m["hooks"] as? [[String: Any]])?.contains {
                     let cmd = $0["command"] as? String ?? ""
-                    return cmd.contains("NotchMeow") || cmd.contains("notchmeow")
+                    return HookOwnership.isOurs(cmd)
                 } ?? false
             }
             if !hasAskEntry { return true }
@@ -1287,7 +1287,7 @@ final class HookServer: @unchecked Sendable {
         var hooks = settings["hooks"] as? [String: Any] ?? [:]
         for (event, timeout) in events {
             var existing = hooks[event] as? [[String: Any]] ?? []
-            existing.removeAll { ($0["hooks"] as? [[String: Any]])?.contains { ($0["command"] as? String)?.contains("NotchMeow") == true || ($0["command"] as? String)?.contains("notchmeow") == true } ?? false }
+            existing = HookOwnership.strip(existing)
             existing.append(["hooks": [["type": "command", "command": quotedCmd, "timeout": timeout]]])
             hooks[event] = existing
         }
@@ -1308,21 +1308,16 @@ final class HookServer: @unchecked Sendable {
             .appendingPathComponent(".claude/settings.json")
         var settings = try ConfigFileWrite.readObject(at: settingsURL, label: "~/.claude/settings.json")
         guard var hooks = settings["hooks"] as? [String: Any] else { return false }
-        let before = hooks.mapValues { ($0 as? [[String: Any]])?.count ?? 0 }
+        let before = hooks.mapValues { HookOwnership.hookCount($0) }
 
         for key in hooks.keys {
             if var matchers = hooks[key] as? [[String: Any]] {
-                matchers.removeAll { matcher in
-                    (matcher["hooks"] as? [[String: Any]])?.contains {
-                        ($0["command"] as? String)?.contains("NotchMeow") == true ||
-                        ($0["command"] as? String)?.contains("notchmeow") == true
-                    } ?? false
-                }
+                matchers = HookOwnership.strip(matchers)
                 if matchers.isEmpty { hooks.removeValue(forKey: key) }
                 else { hooks[key] = matchers }
             }
         }
-        guard hooks.mapValues({ ($0 as? [[String: Any]])?.count ?? 0 }) != before else { return false }
+        guard hooks.mapValues({ HookOwnership.hookCount($0) }) != before else { return false }
         settings["hooks"] = hooks
         let newData = try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys])
         try ConfigFileWrite.write(newData, to: settingsURL)
@@ -1343,7 +1338,7 @@ final class HookServer: @unchecked Sendable {
               let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let sl = settings["statusLine"] as? [String: Any],
               let cmd = sl["command"] as? String else { return false }
-        return cmd.contains("nm-hook")
+        return HookOwnership.isOurs(cmd)
     }
 
     private var _pendingStatusLineData: Data?
@@ -1382,7 +1377,7 @@ final class HookServer: @unchecked Sendable {
             }
 
             if let existing = oldSL,
-               let cmd = existing["command"] as? String, !cmd.contains("nm-hook") {
+               let cmd = existing["command"] as? String, !HookOwnership.isOurs(cmd) {
                 // Keep existing object but swap command; save old for later restoration
                 var updated = existing
                 updated["command"] = quotedCmd
@@ -1390,7 +1385,7 @@ final class HookServer: @unchecked Sendable {
                 _pendingPreviousData = try? JSONSerialization.data(withJSONObject: existing,
                                                                    options: [.prettyPrinted, .sortedKeys])
             } else if let existing = oldSL,
-                      let cmd = existing["command"] as? String, cmd.contains("nm-hook") {
+                      let cmd = existing["command"] as? String, HookOwnership.isOurs(cmd) {
                 // Already installed — rebuild to update path if needed, keep other fields
                 var updated = existing
                 updated["command"] = quotedCmd
@@ -1400,7 +1395,7 @@ final class HookServer: @unchecked Sendable {
             }
         } else {
             // Uninstall: only if it's ours
-            if let cur = oldSL, let cmd = cur["command"] as? String, cmd.contains("nm-hook") {
+            if let cur = oldSL, let cmd = cur["command"] as? String, HookOwnership.isOurs(cmd) {
                 if let prevData = try? Data(contentsOf: statusLinePreviousURL),
                    let prevObj = (try? JSONSerialization.jsonObject(with: prevData)) as? [String: Any] {
                     newSL = prevObj
@@ -1489,12 +1484,7 @@ final class HookServer: @unchecked Sendable {
               var hooks = settings["hooks"] as? [String: Any] else { return }
         for key in hooks.keys {
             if var matchers = hooks[key] as? [[String: Any]] {
-                matchers.removeAll { matcher in
-                    (matcher["hooks"] as? [[String: Any]])?.contains {
-                        ($0["command"] as? String)?.contains("notchmeow") == true ||
-                        ($0["command"] as? String)?.contains("NotchMeow") == true
-                    } ?? false
-                }
+                matchers = HookOwnership.strip(matchers)
                 if matchers.isEmpty { hooks.removeValue(forKey: key) }
                 else { hooks[key] = matchers }
             }
@@ -1523,10 +1513,7 @@ final class HookServer: @unchecked Sendable {
         var hooks = settings["hooks"] as? [String: Any] ?? [:]
         for (event, timeout) in events {
             var existing = hooks[event] as? [[String: Any]] ?? []
-            existing.removeAll { ($0["hooks"] as? [[String: Any]])?.contains {
-                ($0["command"] as? String)?.contains("notchmeow") == true ||
-                ($0["command"] as? String)?.contains("NotchMeow") == true
-            } ?? false }
+            existing = HookOwnership.strip(existing)
             existing.append(["hooks": [["type": "command", "command": quotedCmd, "timeout": timeout]]])
             hooks[event] = existing
         }
@@ -1564,12 +1551,12 @@ final class HookServer: @unchecked Sendable {
                 if let innerHooks = group["hooks"] as? [[String: Any]] {
                     for hook in innerHooks {
                         if let cmd = hook["command"] as? String,
-                           cmd.contains("nm-hook"), cmd.contains("--agent gemini") { return true }
+                           HookOwnership.isOurs(cmd), cmd.contains("--agent gemini") { return true }
                     }
                 }
                 // Legacy flat entry
                 if let cmd = group["command"] as? String,
-                   cmd.contains("nm-hook"), cmd.contains("--agent gemini") { return true }
+                   HookOwnership.isOurs(cmd), cmd.contains("--agent gemini") { return true }
             }
         }
         return false
@@ -1766,23 +1753,12 @@ final class HookServer: @unchecked Sendable {
         try ConfigFileWrite.writeWithBackup(data, to: url, suffix: suffix)
     }
 
-    /// Removes entries containing "nm-hook" from a Gemini-format groups array.
+    /// Removes NotchMeow's own entries (HookOwnership) from a Gemini-format groups array.
     /// Handles both new group format (matcher + hooks[]) and legacy flat format (command at top level).
     /// Returns the cleaned array; empty groups (after inner-hook removal) are dropped.
     private func removeNbHookEntries(from groups: [[String: Any]]) -> [[String: Any]] {
-        groups.compactMap { group -> [String: Any]? in
-            // Legacy flat entry — command at group level
-            if let cmd = group["command"] as? String, cmd.contains("nm-hook") { return nil }
-            // Group format — filter inner hooks
-            if var innerHooks = group["hooks"] as? [[String: Any]] {
-                innerHooks.removeAll { ($0["command"] as? String)?.contains("nm-hook") == true }
-                if innerHooks.isEmpty { return nil }
-                var updated = group
-                updated["hooks"] = innerHooks
-                return updated
-            }
-            return group
-        }
+        // Legacy flat entry (command at group level) first, then the group format: a group keeps a user's hooks
+        HookOwnership.strip(groups.filter { !HookOwnership.isOurs($0["command"] as? String ?? "") })
     }
 
     // MARK: - Codex hook installer  (#if !APPSTORE only)
@@ -1802,7 +1778,7 @@ final class HookServer: @unchecked Sendable {
                 if let innerHooks = group["hooks"] as? [[String: Any]] {
                     for hook in innerHooks {
                         if let cmd = hook["command"] as? String,
-                           cmd.contains("nm-hook"), cmd.contains("--agent codex") { return true }
+                           HookOwnership.isOurs(cmd), cmd.contains("--agent codex") { return true }
                     }
                 }
             }

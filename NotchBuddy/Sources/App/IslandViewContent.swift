@@ -2148,10 +2148,7 @@ struct IntegrationCardView: View {
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let hooks = json["hooks"] as? [String: Any],
                   let ss = hooks["SessionStart"] as? [[String: Any]] else { return false }
-            return ss.contains { ($0["hooks"] as? [[String: Any]])?.contains {
-                let cmd = $0["command"] as? String
-                return cmd?.contains("NotchMeow") == true || cmd?.contains("notchmeow") == true
-            } ?? false }
+            return HookOwnership.anyOurs(ss)
             #endif
         case "agent_gemini":
             #if !APPSTORE
@@ -4978,11 +4975,7 @@ struct SettingsIslandView: View {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let hooks = json["hooks"] as? [String: Any],
               let ss = hooks["SessionStart"] as? [[String: Any]] else { return false }
-        return ss.contains { matcher in
-            (matcher["hooks"] as? [[String: Any]])?.contains {
-                ($0["command"] as? String)?.contains("NotchMeow") == true
-            } ?? false
-        }
+        return HookOwnership.anyOurs(ss)
     }
 
     private var apiConnected: Bool {

@@ -11,7 +11,7 @@ bad=$(grep -h '^import ' NotchBuddy/Sources/App/AI/Core/*.swift | sort -u | grep
 if [ -n "$bad" ]; then echo "AI/Core imports more than Foundation: $bad" >&2; exit 1; fi
 
 swiftc -swift-version 6 \
-    NotchBuddy/Sources/App/AI/Core/*.swift \
+    NotchBuddy/Sources/App/AI/Core/*.swift NotchBuddy/Sources/App/HookOwnership.swift \
     NotchBuddy/Sources/App/AppLog.swift \
     tests/AITestSupport.swift tests/AIRouterTests.swift \
     -o "$TEST_DIR/ai-router-tests"

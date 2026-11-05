@@ -15,19 +15,24 @@ struct Conversation: Sendable, Equatable {
     private(set) var turns: [Turn] = []
     private(set) var pendingFiles: [PreparedFile] = []
     private(set) var pendingContext: String? = nil
+    /// A stored conversation with a file was reopened: its file text is not restored, but the chat still counts the file.
+    private(set) var restoredFile = false
 
     /// File questions (`files`) when the message being sent carries a file or any earlier message in this
-    /// conversation did; otherwise `chat`. A file's text stays in the history, so a follow-up on the Chat
-    /// route could send it to a cloud model that the person kept File questions away from. Derived from the
-    /// messages, never from a flag. A file drop or an attached window starts a new `Conversation`, which
-    /// resets it. Continue and Retry add no file, so they keep the route of the reply they follow.
+    /// conversation did, or when this chat was reopened from a stored conversation that had one; otherwise
+    /// `chat`. A file's text stays in the history, so a follow-up on the Chat route could send it to a cloud
+    /// model that the person kept File questions away from. A file drop or an attached window starts a new
+    /// `Conversation`, which resets it. Continue and Retry add no file, so they keep the route of the reply they follow.
     var feature: AIFeature {
-        let carriesFile = !pendingFiles.isEmpty || turns.contains { !$0.files.isEmpty }
-        return carriesFile ? .files : .chat
+        let carriesFile = restoredFile || turns.contains { !$0.files.isEmpty }
+        return (carriesFile || !pendingFiles.isEmpty) ? .files : .chat
     }
 
     /// The file goes out with the next user message, whichever turn that is.
     mutating func attach(_ file: PreparedFile) { pendingFiles.append(file) }
+
+    /// Called when a stored conversation with a file is reopened (`ClaudeService.open`), so the chat keeps the File questions route.
+    mutating func restoreFile() { restoredFile = true }
 
     mutating func attachContext(_ line: String) { pendingContext = line }
 

@@ -385,6 +385,7 @@
 		A40F31E2E5F92BA9073E066A /* AIMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E960DEA81F19B907B86411 /* AIMessages.swift */; };
 		A4217675765A5ED2F3BB7482 /* CatSmallEye.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7311572C89C74782A00DC4 /* CatSmallEye.swift */; };
 		A5A3B92CC31C3FDFDE8F1E21 /* SettingsBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A31B50E00606FC1E45BA30 /* SettingsBanner.swift */; };
+		A783CBE9729D5CBC6D4FBB97 /* HookOwnership.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA38DA1483DE2CFC9AD0D4F2 /* HookOwnership.swift */; };
 		A982FB9EF1C4173B47EBEDB6 /* DesktopCatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 727892BA15B16EB3181C46DC /* DesktopCatPanel.swift */; };
 		A9938A45CC6E544206CD4279 /* DesktopCatTrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE365009B560F7C6F56CDA30 /* DesktopCatTrip.swift */; };
 		A9D13F5FE6730A04E9755699 /* SettingRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2810C1BA34B38E89A8C5C75 /* SettingRow.swift */; };
@@ -479,6 +480,7 @@
 		D9AE5B8079980EA73720583F /* SettingsTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F3229673B66077049439248 /* SettingsTabBar.swift */; };
 		D9FF132804EB458F6FA69116 /* GitHubActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168A9A73B519018FAB0AA465 /* GitHubActivity.swift */; };
 		DA3B35027A01E79505904EB6 /* AIMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E960DEA81F19B907B86411 /* AIMessages.swift */; };
+		DABAA676073A14B2EEB3E7C0 /* HookOwnership.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA38DA1483DE2CFC9AD0D4F2 /* HookOwnership.swift */; };
 		DAE182064DF7D9ED7D9CB498 /* SidekickDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60D288FC339F9192D770F39A /* SidekickDrop.swift */; };
 		DBE2AE97B906F3CE4E96E12B /* CatLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D67AB19137BCB73CEC5BCA /* CatLook.swift */; };
 		DC77E459021211303DC4296E /* CatDevPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AEEBC6D58292456CD8C8FC1 /* CatDevPanel.swift */; };
@@ -821,6 +823,7 @@
 		E6B821EF8C2BB3270C94CFA7 /* SidekickEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidekickEngine.swift; sourceTree = "<group>"; };
 		E91B733ADC638E14E9BB6EFA /* WindowContextCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowContextCapture.swift; sourceTree = "<group>"; };
 		E94CABDB9711F6D54CBD47F8 /* SidekickStuck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidekickStuck.swift; sourceTree = "<group>"; };
+		EA38DA1483DE2CFC9AD0D4F2 /* HookOwnership.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HookOwnership.swift; sourceTree = "<group>"; };
 		EBB84A66045EB20CAC93A8A6 /* AskQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskQuestion.swift; sourceTree = "<group>"; };
 		EF42E5DDBA259FB4DF66B030 /* CatOutfit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatOutfit.swift; sourceTree = "<group>"; };
 		EF77A3321DA6922A6D1F39F4 /* EscapeRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EscapeRouting.swift; sourceTree = "<group>"; };
@@ -962,6 +965,7 @@
 				493B2BB4CA7A30A158D59CE3 /* HelpText.swift */,
 				5858125570C90200E0329897 /* HookInstallNote.swift */,
 				577E1DE8644570B39BFC2500 /* HookOrigin.swift */,
+				EA38DA1483DE2CFC9AD0D4F2 /* HookOwnership.swift */,
 				79D8DD79C3DD9BBC584B3CB2 /* HookServer.swift */,
 				1218B86E249691AF44F819AC /* HotKeyCenter.swift */,
 				1118E6E9EA3646AA3406984A /* IslandGlow.swift */,
@@ -1421,6 +1425,7 @@
 				3C704776D0B0534B89619AAE /* HelpText.swift in Sources */,
 				B4B4858596552F4642035D82 /* HookInstallNote.swift in Sources */,
 				C9B2C491F686E92A0C06358C /* HookOrigin.swift in Sources */,
+				DABAA676073A14B2EEB3E7C0 /* HookOwnership.swift in Sources */,
 				2C798C3837A63B9BB561A1A0 /* HookServer.swift in Sources */,
 				B733A76DD197F6D6D949284C /* HotKeyCenter.swift in Sources */,
 				33CE075A706F021FE2118A05 /* IslandGlow.swift in Sources */,
@@ -1704,6 +1709,7 @@
 				2DDA44C10DD4EBA95E163B46 /* HelpText.swift in Sources */,
 				980CF76BAF28ACFE909DE22A /* HookInstallNote.swift in Sources */,
 				568730D009A96A5296227A85 /* HookOrigin.swift in Sources */,
+				A783CBE9729D5CBC6D4FBB97 /* HookOwnership.swift in Sources */,
 				D745B70C9D8801298B923FBE /* HookServer.swift in Sources */,
 				F53026E15A4138A4BC8C0025 /* HotKeyCenter.swift in Sources */,
 				4052AE766CE2F8B34F4344D3 /* IslandGlow.swift in Sources */,

@@ -444,6 +444,9 @@ jobs:
       - name: Settings → Agents install notes (what Confirm & write reports)
         run: bash scripts/test-hook-install-note.sh
 
+      - name: Hook ownership (only NotchMeow's own nm-hook entries are touched)
+        run: bash scripts/test-hook-ownership.sh
+
       - name: Settings rules (pages, tabs, old tags, widths, drafts, status words, Sidekick tab)
         run: bash scripts/test-settings-rules.sh
 

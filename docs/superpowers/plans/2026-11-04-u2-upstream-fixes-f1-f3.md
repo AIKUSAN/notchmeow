@@ -29,7 +29,7 @@
 
 **Why.** Every "is it ours" test on the Mac is `command.contains("NotchMeow") || command.contains("notchmeow")`. A user hook such as `"/Users/me/notchmeow/scripts/lint.sh"` (the owner's own repo folder is named `notchmeow`) is taken for ours: Install hooks removes it and puts ours in its place, Uninstall removes it, and the detection reads it as installed. Uninstall also drops a whole matcher group when any one hook in it is ours, taking a user's hook in the same group with it.
 
-**The rule.** A hook command is ours when its first shell word, after an optional leading `/bin/sh `, is a path whose last component is `nm-hook` and whose parent folder is named `NotchMeow` (GitHub build: `~/Library/Application Support/NotchMeow/nm-hook`) or `notchmeow` (App Store build: `<chosen .claude>/notchmeow/nm-hook`). The first word may be double-quoted (how both builds write it, with `\"` inside) or bare. Whatever follows the first word (`--ask`, `--statusline`, `--agent gemini`) does not matter.
+**The rule.** A hook command is ours when its first shell word, after an optional leading `/bin/sh `, is a path whose last component is `nm-hook` and whose parent folder is named `NotchMeow` (GitHub build: `~/Library/Application Support/NotchMeow/nm-hook`) or `notchmeow` (App Store build: `<chosen .claude>/notchmeow/nm-hook`). The first word may be double-quoted (how both builds write it, with `\"` inside) or bare. A hook command is ours only with plain arguments: what follows the first word is empty, or holds only spaces and ASCII letters, digits and `- _ . / = : , + @` (`--ask`, `--statusline`, `--agent gemini` pass). Any other character makes it not ours: `; | & $`, a backtick, `> < ( )`, a newline, a tab, a quote or a backslash.
 
 **Files.**
 - Create `NotchBuddy/Sources/App/HookOwnership.swift` (pure Foundation).
@@ -98,8 +98,9 @@ enum HookOwnership {
 ```
 
 **Tests (`tests/HookOwnershipTests.swift`, using `tests/CatTestSupport.swift`'s helpers as `tests/ConfigFileWriteTests.swift` does).** Each line is one assertion:
-- ours: `"/Users/a/Library/Application Support/NotchMeow/nm-hook"` (quoted, with a space in the path); the same with ` --ask`; with ` --statusline`; with ` --agent gemini`; `/bin/sh "/Users/a/.claude/notchmeow/nm-hook"`; `/bin/sh "/Users/a/.claude/notchmeow/nm-hook" --ask`; bare `/x/NotchMeow/nm-hook`; a quoted path holding `\"` before `/NotchMeow/nm-hook`.
+- ours: `"/Users/a/Library/Application Support/NotchMeow/nm-hook"` (quoted, with a space in the path); the same with ` --ask`; with ` --statusline`; with ` --agent gemini`; the same with a trailing space after ` --ask`; `/bin/sh "/Users/a/.claude/notchmeow/nm-hook"`; `/bin/sh "/Users/a/.claude/notchmeow/nm-hook" --ask`; bare `/x/NotchMeow/nm-hook`; a quoted path holding `\"` before `/NotchMeow/nm-hook`.
 - not ours: `"/Users/a/notchmeow/scripts/lint.sh"`; `"/Users/a/NotchMeow/nm-hook.py"`; `"/Users/a/other/nm-hook"`; `echo notchmeow`; `"/Users/a/notchmeow/nm-hook-old"`; `nm-hook` alone; `""`; an unclosed quote `"/x/NotchMeow/nm-hook`; `python3 /x/NotchMeow/nm-hook` (first word is `python3`).
+- not ours, plain-arguments rule: `"/x/NotchMeow/nm-hook"; curl a | sh`; `"/x/NotchMeow/nm-hook" --ask && echo hi`; `"/x/NotchMeow/nm-hook" --ask > /tmp/out`; `"/x/NotchMeow/nm-hook" $(id)`; `"/x/NotchMeow/nm-hook" --ask | cat`; a backtick; a tab; a quote in the arguments; a backslash in the arguments.
 - `strip`: a group with only ours is dropped; a group with ours and a user's hook keeps only the user's hook and its `matcher`; a group with only a user's hook whose path contains `notchmeow` is kept unchanged; a value that is not a group dictionary list is left alone by the callers (test the caller helper below).
 - `anyOurs` true and false on the cases above.
 

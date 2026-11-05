@@ -10,7 +10,7 @@ mkdir -p "$NM_LOG_DIR"
 
 APP=NotchBuddy/Sources/App
 swiftc -swift-version 6 \
-    $APP/AI/Core/*.swift $APP/AppLog.swift \
+    $APP/AI/Core/*.swift $APP/HookOwnership.swift $APP/AppLog.swift \
     $APP/CatMath.swift $APP/CatPresets.swift $APP/CatGeometry.swift $APP/Personality.swift $APP/CatRules.swift $APP/CatSettings.swift \
     $APP/SidekickText.swift $APP/SidekickExplain.swift $APP/SidekickLedger.swift $APP/SidekickStuck.swift $APP/SidekickRecap.swift $APP/SidekickSettings.swift $APP/SidekickStore.swift \
     $APP/SidekickPresence.swift $APP/SidekickNotes.swift $APP/SidekickVoice.swift $APP/SidekickVoiceLocal.swift $APP/SidekickEngine.swift \

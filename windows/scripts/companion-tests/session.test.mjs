@@ -121,9 +121,22 @@ test("opening a conversation releases the chat's approvals and resets Claude", a
   assert.equal(State.claudeLevel.level, "chat");
   assert.equal(State.claudeSessions.size, 0);
   assert.equal(chat.resets, 1);
-  assert.deepEqual(chat.loaded, [{ role: "user", text: "Hi there" }, { role: "assistant", text: "Hello!" }]);
+  assert.deepEqual(chat.loaded, [{ role: "user", text: "Hi there", files: false }, { role: "assistant", text: "Hello!", files: false }]);
   assert.equal(State.chatId, id);
   assert.deepEqual(State.chatHistory.map((m) => [m.role, m.content]), [["user", "Hi there"], ["assistant", "Hello!"]]);
+});
+
+test("openConversation tells Rust which restored message carried a file", async () => {
+  fresh();
+  const store = memoryStore();
+  const link = linkRecorder();
+  const chat = recorder();
+  State.chatHistory = [{ ...user(1, "Read it"), attachments: ["C:\\dev\\notes.txt"] }, reply(2, "It says hi.")];
+  await saveCurrent(store, 10);
+  const id = State.chatId;
+  fresh();
+  assert.equal(await openConversation(store, id, link, chat), true);
+  assert.deepEqual(chat.loaded, [{ role: "user", text: "Read it", files: true }, { role: "assistant", text: "It says hi.", files: false }]);
 });
 
 test("a record that does not clean is not opened, and nothing changes", async () => {

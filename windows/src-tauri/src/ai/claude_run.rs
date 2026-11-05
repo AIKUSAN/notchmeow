@@ -319,8 +319,8 @@ impl ClaudeCode {
         // since a classification can come from it.
         // A level that checks its tools holds what it says until Claude Code's `init` has passed the check, so a refused run shows
         // nothing. Other levels stream exactly as they always did.
-        let checked = claude_code::init_tools(&run.turn.level).is_some();
-        let mut stream = Stream::with_init_tools(claude_code::init_tools(&run.turn.level));
+        let checked = claude_code::init_tools_for(&run.turn).is_some();
+        let mut stream = Stream::with_init_tools(claude_code::init_tools_for(&run.turn));
         let mut finish = None;
         let mut held: Vec<ChatChunk> = Vec::new();
         let mut shown = !checked;
@@ -497,7 +497,7 @@ mod tests {
             Run {
                 executable: python.get_program().to_string_lossy().to_string(),
                 leading_args: leading,
-                turn: Turn { level, model: "sonnet".into(), session_id: SID.into(), resume: false, platform: Platform::Linux },
+                turn: Turn { level, model: "sonnet".into(), session_id: SID.into(), resume: false, platform: Platform::Linux, web_off: false },
                 chat_folder: self.folder("chat"),
                 preamble: None,
                 base_env: env,

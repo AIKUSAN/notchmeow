@@ -8,7 +8,7 @@ export NM_LOG_DIR="$TEST_DIR/logs"   # tests never write to ~/Library/Logs
 
 APP=NotchBuddy/Sources/App
 swiftc -swift-version 6 \
-    $APP/AI/Core/*.swift $APP/AppLog.swift \
+    $APP/AI/Core/*.swift $APP/HookOwnership.swift $APP/AppLog.swift \
     $APP/SidekickText.swift $APP/SidekickExplain.swift $APP/SidekickLedger.swift $APP/SidekickStuck.swift $APP/SidekickRecap.swift $APP/SidekickVoice.swift $APP/SidekickVoiceLocal.swift \
     tests/CatTestSupport.swift tests/SidekickVoiceTests.swift \
     -o "$TEST_DIR/sidekick-voice-tests"

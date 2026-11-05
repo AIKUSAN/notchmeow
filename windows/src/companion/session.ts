@@ -13,7 +13,7 @@ import type { StoreBackend } from "./store.ts";
 /** What the chat tells Rust: a new conversation (`chat_reset`) and the words of an opened one (`ai_load_turns`). Both are sync commands, so they arrive in order. */
 export interface ChatBackend {
   reset(): void;
-  loadTurns(t: { role: "user" | "assistant"; text: string }[]): void;
+  loadTurns(t: { role: "user" | "assistant"; text: string; files: boolean }[]): void;
 }
 
 export const bridgeChat: ChatBackend = {
@@ -91,8 +91,8 @@ export async function openConversation(store: StoreBackend, id: string, link: Ch
   State.chatPinned = rec.pinned;
   State.chatCreatedAt = rec.createdAt;
   State.chatHistory = messagesOf(rec, nextMessageId);
-  // Only the words go to Rust: a restored file stays a name here, and is never sent as a path.
-  chat.loadTurns(rec.messages.map((m) => ({ role: m.role, text: m.text })));
+  // Only the words, and whether a message had a file, go to Rust: a restored file stays a name here, and is never sent as a path.
+  chat.loadTurns(rec.messages.map((m) => ({ role: m.role, text: m.text, files: m.files.length > 0 })));
   return true;
 }
 

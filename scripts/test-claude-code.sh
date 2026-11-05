@@ -11,7 +11,7 @@ export NM_LOG_DIR="$TEST_DIR/logs"   # tests never write to ~/Library/Logs
 for test in tests/ClaudeCode*Tests.swift; do
     name="$(basename "$test" .swift)"
     swiftc -swift-version 6 -D DEBUG \
-        NotchBuddy/Sources/App/AI/Core/*.swift \
+        NotchBuddy/Sources/App/AI/Core/*.swift NotchBuddy/Sources/App/HookOwnership.swift \
         NotchBuddy/Sources/App/AppLog.swift \
         tests/AITestSupport.swift "$test" \
         -o "$TEST_DIR/$name"

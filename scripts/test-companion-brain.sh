@@ -9,7 +9,7 @@ export NM_LOG_DIR="$TEST_DIR/logs"   # tests never write to ~/Library/Logs
 
 APP=NotchBuddy/Sources/App
 swiftc -swift-version 6 -D DEBUG \
-    $APP/AI/Core/*.swift \
+    $APP/AI/Core/*.swift $APP/HookOwnership.swift \
     $APP/AppLog.swift \
     $APP/CompanionText.swift $APP/CompanionRecords.swift $APP/CompanionPrompt.swift $APP/CompanionRightNow.swift $APP/CompanionTurn.swift \
     $APP/ProjectsRules.swift $APP/ProjectsRegistry.swift $APP/ProjectsSnapshot.swift $APP/HookOrigin.swift \

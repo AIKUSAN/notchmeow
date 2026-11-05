@@ -143,7 +143,7 @@ chat's first message, never on a timer. **Sign in** opens a terminal that runs `
 browser and NotchMeow never sees it. A chat has a **level** next to its model chip: Chat only (the default), Read-only or Agent,
 the last two on a folder you pick. The quick actions (Fix, Rewrite, Explain) run at a fourth level, No tools, which the picker never offers; a quick Explain chat stays at it until you pick a level. In Agent, every edit and command asks through NotchMeow's approval card in the chat, using the
 hooks NotchMeow installs for Claude Code (Settings → Agents → Claude Code hooks); without them every step is refused. On Windows, Claude Code
-needs **Git for Windows**, and has no command sandbox, so every command asks. Only `claude.exe` is run, not a `claude.cmd` shim.
+needs **Git for Windows**, and has no command sandbox, so every command asks. Only `claude.exe` is run, not a `claude.cmd` shim. At Chat only and Read-only, a chat that has a dropped file, or a reopened chat that had one, runs without web search or web fetch until you start a new chat; Agent keeps web search and web fetch behind its approval card.
 
 Every reply is labelled `cloud`, `local` or `network`, and web-search sources
 from Claude and OpenAI are clickable. OpenAI requests always send `store: false`.

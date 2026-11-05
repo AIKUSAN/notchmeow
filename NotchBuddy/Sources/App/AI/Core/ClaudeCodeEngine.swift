@@ -54,6 +54,9 @@ struct ClaudeCodeTurn: Sendable, Equatable {
     /// False on a chat's first turn (`--session-id`), true on the later ones (`--resume`).
     var resume: Bool
     var platform: ClaudeCodePlatform = .current
+    /// True once a dropped file is in the session (ClaudeChatSession.sawFile): no web tool for this run. Chat only and
+    /// Read-only only; Agent asks through its approval card, and No tools has no web already.
+    var webOff: Bool = false
 }
 
 enum ClaudeCodeCommand {
@@ -61,24 +64,31 @@ enum ClaudeCodeCommand {
                        "--include-partial-messages"]
     private static let chatTools = "WebSearch,WebFetch"
     private static let readTools = "Read,Grep,Glob,WebSearch,WebFetch"
+    private static let readToolsNoWeb = "Read,Grep,Glob"
     private static let readSettings = #"{"permissions":{"blockReadsOutsideWorkingDirectories":true}}"#
     private static let sandboxSettings = #"{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false}}"#
     private static let noToolsDeny = "WebSearch,WebFetch,mcp__*"
+    private static let noToolsArgs = ["--safe-mode", "--tools", "", "--disallowedTools", noToolsDeny, "--permission-mode", "dontAsk"]
 
     /// The arguments after the program name. Every quoted value of the spec is one element: there is no shell.
     /// The folder is the process's working folder, never an argument.
     static func arguments(_ turn: ClaudeCodeTurn) -> [String] {
         var args = base + [turn.resume ? "--resume" : "--session-id", turn.sessionID, "--model", turn.model.rawValue]
         switch turn.level {
+        case .chatOnly where turn.webOff:
+            args += noToolsArgs
         case .chatOnly:
             args += ["--safe-mode", "--tools", chatTools, "--allowedTools", chatTools,
                      "--disallowedTools", "mcp__*", "--permission-mode", "dontAsk"]
+        case .readOnly where turn.webOff:
+            args += ["--safe-mode", "--tools", readToolsNoWeb, "--allowedTools", readToolsNoWeb,
+                     "--disallowedTools", noToolsDeny, "--permission-mode", "dontAsk", "--settings", readSettings]
         case .readOnly:
             args += ["--safe-mode", "--tools", readTools, "--allowedTools", readTools,
                      "--permission-mode", "dontAsk", "--settings", readSettings]
         case .noTools:
             // An empty --tools list: no tool at all, and no MCP server.
-            args += ["--safe-mode", "--tools", "", "--disallowedTools", noToolsDeny, "--permission-mode", "dontAsk"]
+            args += noToolsArgs
         case .agent:
             args += ["--permission-mode", "default"]
             // Native Windows has no command sandbox: there every command asks.
@@ -93,10 +103,12 @@ enum ClaudeCodeCommand {
         turn.level.folder ?? chatFolder
     }
 
-    /// The tools the `init` line must report, in order, for a level that checks them (No tools only). nil: no check.
-    static func initTools(_ level: ClaudeCodeLevel) -> [String]? {
+    /// The tools the `init` line must report, in order, for a level that checks them: No tools, and Chat only with a dropped
+    /// file (`webOff`). nil: no check.
+    static func initTools(_ level: ClaudeCodeLevel, webOff: Bool = false) -> [String]? {
         switch level {
         case .noTools: []
+        case .chatOnly where webOff: []
         case .chatOnly, .readOnly, .agent: nil
         }
     }

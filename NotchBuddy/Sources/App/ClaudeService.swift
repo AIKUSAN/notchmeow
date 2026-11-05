@@ -227,6 +227,8 @@ final class ClaudeService {
         guard CompanionChatRules.canOpen(streaming: state.chatStreaming, busy: state.stateOverride == .thinking) else { return }
         guard let stored = Companion.shared.store.conversation(id: id) else { return }
         clearConversation(state: state)
+        // A chat that had a file keeps the File questions route when reopened: its file text is not restored, so the turns alone do not show it.
+        if stored.messages.contains(where: { !$0.files.isEmpty }) { conversation.restoreFile() }
         for (m, r) in zip(stored.messages, CompanionChatRules.restored(stored.messages)) {
             if r.role == "user" {
                 conversation.addUser(r.modelText)
@@ -238,6 +240,8 @@ final class ClaudeService {
         }
         conversationID = stored.id
         #if !APPSTORE
+        // A restored chat keeps no file text, but its replies may already say what a file held: a chat that had a file keeps the web off.
+        if stored.messages.contains(where: { !$0.files.isEmpty }) { claudeSession.markFile() }
         // The recap a session started afresh is told: the restored chat, until `reply` sets it again when a session starts.
         claudeRecap = ClaudeCodeRecap.text(turns: conversation.turns.map { ($0.role, $0.text) })
         #endif
@@ -367,7 +371,10 @@ final class ClaudeService {
             claudeSession.level = ClaudeQuickHold.level(held: firstSystem != nil || state.claudeQuickHold, chosen: state.claudeLevel)
             claudeSession.model = ClaudeCodeModel(rawValue: primary.model) ?? state.claudeCodeModel
             let chatFolder = ClaudeCodeFolders.chatFolder()
-            let next = claudeSession.plan(chatFolder: chatFolder)
+            // Any message of the chat carries a dropped file (this one included, `addUser` has put it in): from this turn on, the chat's Claude Code
+            // session runs with no web tool at Chat only and Read-only (ClaudeChatSession.sawFile is the sticky second line).
+            let hasFile = conversation.turns.contains { !$0.files.isEmpty }
+            let next = claudeSession.plan(chatFolder: chatFolder, hasFile: hasFile)
             if next.retired != nil { HookServer.shared.cancelChatApprovals() }
             // A session started afresh in the middle of a chat is told what was said before (the new message is last).
             // `plan` says so once; the recap is kept until the session is confirmed, so a failed first turn and
@@ -540,7 +547,7 @@ final class ClaudeService {
             if result.error?.code == ClaudeCodeError.toolsPresent {
                 HookServer.shared.cancelChatApprovals()
                 if quickClaudeSessions.count >= Self.quickSessionsMax { quickClaudeSessions.removeAll() }
-                quickClaudeSessions.insert(claudeSession.reset())
+                quickClaudeSessions.insert(claudeSession.restartAfterRefusal())
                 claudeRecap = ClaudeCodeRecap.text(turns: conversation.turns.map { ($0.role, $0.text) })
             }
             #endif
@@ -659,7 +666,7 @@ final class ClaudeService {
             // The quick turn runs with no tools, because its text is untrusted (a selection, a clipboard or a screenshot).
             session.level = .noTools
             session.model = ClaudeCodeModel(rawValue: primary.model) ?? state.claudeCodeModel
-            let turn = session.plan(chatFolder: ClaudeCodeFolders.chatFolder()).turn
+            let turn = session.plan(chatFolder: ClaudeCodeFolders.chatFolder(), hasFile: false).turn
             factory.claude = ClaudeCodeSetup(executable: state.claudeCodeStatus.executable ?? "", turn: turn, preamble: request.system)
             if quickClaudeSessions.count >= Self.quickSessionsMax { quickClaudeSessions.removeAll() }
             quickClaudeSessions.insert(session.sessionID)
