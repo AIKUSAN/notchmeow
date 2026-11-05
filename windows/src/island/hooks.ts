@@ -264,7 +264,7 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
   Hub.sk?.hook(payload);
   // Every hook event the island takes starts the tuck-away count again (the place of AppState.touchPill on the Mac).
   island.agentActivity();
-  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request answered "ask" below, or one the one card turns away, still counts as waiting. Memory only.
+  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back or that the one card turns away still counts as waiting. Memory only.
   // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn).
   State.projects.hook(payload, stepBack?.host);
 
@@ -419,11 +419,14 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
         if (payload.request_id) void Bridge.approvalDecline(payload.request_id);
         break;
       }
-      // External agents do not get an approval card — showing one would look like
-      // a Claude Code request. Decline immediately so the agent re-asks in its
-      // terminal. Approval support for other agents will come with Codex support.
-      // A session from the Claude app is declined the same way: its approvals stay in that app.
-      if (isExternalAgent || fromClaudeApp) {
+      // A tagged agent's hook cannot take a decision from the notch (Gemini CLI and Antigravity fire on every tool call): decline at once, so it asks in its own app.
+      // A session from the Claude app is Claude Code: it gets its card like any other (B8; the relay prints the decision for it as for Claude Code).
+      if (isExternalAgent) {
+        if (payload.request_id) void Bridge.approvalDecline(payload.request_id);
+        break;
+      }
+      // AskUserQuestion is no permission to grant, and there is no question card here (no --ask hook): hand it back, as the Mac does (B8).
+      if (payload.tool_name === "AskUserQuestion") {
         if (payload.request_id) void Bridge.approvalDecline(payload.request_id);
         break;
       }
@@ -450,6 +453,8 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
         command: approvalTarget(tool, input),
         ...(typeof payload.agent_id === "string" && payload.agent_id ? { agentId: payload.agent_id } : {}),
         ...(why ? { target: why.target, risk: why.risk, line: why.line } : {}),
+        // The Sidekick's ledger files a Claude app session under its tag's pill (sidekick-core agentIdOf): the click is recorded there (B8).
+        ...(fromClaudeApp ? { ledgerAgent: "agent_claude-desktop" } : {}),
       };
       // The relay's short ack window closes in 800 ms; everything below this
       // line is synchronous, so the card really is up by the time it lands.

@@ -106,7 +106,7 @@ test("the PermissionRequest case declines a stepped-back request first, with not
   const at = hooks.indexOf('case "PermissionRequest": {');
   assert.ok(at > 0, "the case is in handleHook");
   const stepAt = hooks.indexOf("if (stepBack) {", at);
-  const externalAt = hooks.indexOf("if (isExternalAgent || fromClaudeApp) {", at);
+  const externalAt = hooks.indexOf("if (isExternalAgent) {", at);
   assert.ok(stepAt > at && stepAt < externalAt, "the step-back block comes before the external-agent decline");
   const block = hooks.slice(stepAt, externalAt);
   assert.match(block, /if \(payload\.request_id\) void Bridge\.approvalDecline\(payload\.request_id\);/);

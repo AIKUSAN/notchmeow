@@ -62,6 +62,8 @@ export interface ApprovalInfo {
   target?: string;
   risk?: "low" | "medium" | "high";
   line?: string;
+  /** The pill the Sidekick's ledger files this request's session under, when it is not `pillId` (a Claude app session: `agent_claude-desktop`). The Mac's `ApprovalInfo.ledgerAgent`. */
+  ledgerAgent?: string;
 }
 
 /** What a button under a chat note does — mirrors errors::Action in Rust. */

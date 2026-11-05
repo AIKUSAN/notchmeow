@@ -294,6 +294,16 @@ mod tests {
     }
 
     #[test]
+    fn a_claude_desktop_request_gets_the_islands_decision_in_claude_codes_shape() {
+        // B8: a Claude Code session from the Claude app is answered from the card like any Claude Code session; nothing in the relay changes for it.
+        let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
+        assert_eq!(stdout_for(Some("allow"), agents::CLAUDE_DESKTOP, "PermissionRequest").as_deref(), Some(allow));
+        assert!(stdout_for(Some("deny"), agents::CLAUDE_DESKTOP, "PermissionRequest").unwrap().contains(r#""behavior":"deny""#));
+        // No decision (declined, timed out, app closed): nothing at all, so the Claude app shows its own prompt.
+        assert_eq!(stdout_for(None, agents::CLAUDE_DESKTOP, "PermissionRequest"), None);
+    }
+
+    #[test]
     fn long_strings_are_cut_on_a_char_boundary() {
         let mut v = serde_json::json!({ "tool_input": { "content": "é".repeat(4000) } });
         truncate_strings(&mut v);
