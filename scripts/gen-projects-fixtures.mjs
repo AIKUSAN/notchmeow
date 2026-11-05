@@ -183,10 +183,10 @@ SECTIONS['event-cases.json'] = () => {
   ev('a waitIn of 33 code points is cut to 31 and …', p('PermissionRequest', { tool_name: 'Bash' }), E('approval', { waitIn: 'h'.repeat(31) + '…', stepped: true }), T, 'h'.repeat(33));
   ev('a very long waitIn is cut to 31 and …', p('PermissionRequest', { tool_name: 'Bash' }), E('approval', { waitIn: 'h'.repeat(31) + '…', stepped: true }), T, 'h'.repeat(300));
   ev('a waitIn that is not text is empty', p('PermissionRequest', { tool_name: 'Bash' }), E('approval'), T, 42);
-  ev('a Claude App approval has no wait text, so the label falls back to Claude App', p('PermissionRequest', { nm_agent: 'claude-desktop', tool_name: 'Bash' }), E('approval', { fromApp: true }));
+  ev('a Claude App approval with no wait text is a card wait, as any Claude Code request (B8)', p('PermissionRequest', { nm_agent: 'claude-desktop', tool_name: 'Bash' }), E('approval', { fromApp: true }));
   ev('a waitIn of spaces only is no host', p('PermissionRequest', { tool_name: 'Bash' }), E('approval'), T, '   ');
   ev('a waitIn of more spaces than a name holds is no host', p('PermissionRequest', { tool_name: 'Bash' }), E('approval'), T, ' '.repeat(80));
-  ev('a Claude App approval keeps no host, whatever waitIn it is given', p('PermissionRequest', { nm_agent: 'claude-desktop', tool_name: 'Bash' }), E('approval', { fromApp: true }), T, 'Terminal');
+  ev('a stepped-back Claude App approval keeps its host (B8)', p('PermissionRequest', { nm_agent: 'claude-desktop', tool_name: 'Bash' }), E('approval', { fromApp: true, waitIn: 'Claude App', stepped: true }), T, 'Claude App');
   // The cwd cap: a cwd longer than CWD_MAX_BYTES (4096) UTF-8 bytes reads as none, and a multi-byte cwd is counted in bytes, not code points.
   ev('a cwd of exactly 4096 bytes is kept', p('UserPromptSubmit', { cwd: '/' + 'a'.repeat(4095) }), E('prompt', { cwd: '/' + 'a'.repeat(4095) }));
   ev('a cwd of 4097 bytes reads as none', p('UserPromptSubmit', { cwd: '/' + 'a'.repeat(4096) }), E('prompt', { cwd: '' }));
@@ -293,12 +293,14 @@ SECTIONS['registry-cases.json'] = () => {
     [500, p('SubagentStart', 's1', R, { agent_id: 'k1', agent_type: 'Explore' })], [1000, p('PermissionRequest', 's1', R, { tool_name: 'Bash' })],
     [2000, p('PreToolUse', 's1', R, { tool_name: 'Grep', agent_id: 'k1', agent_type: 'Explore' })], [2500, p('PreToolUse', 's2', R, { tool_name: 'Read' })],
     [3000, [W('notchmeow', 'approval', ['main:approval +Explore', 'main · 2:working'], { waiting: 1 })]]]);
-  seq('the Claude App mark, and its end at the next tool event', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('PermissionRequest', 's1', R, { ...app, tool_name: 'Bash' })],
-    [2000, [W('notchmeow', 'approval', ['main:approval:app'], { waiting: 1 })]], [3000, p('PostToolUse', 's1', R, { ...app, tool_name: 'Bash' })], [4000, [W('notchmeow', 'working', ['main:working'])]]]);
-  seq('the Claude App mark ends by itself after 10 min', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('PermissionRequest', 's1', R, { ...app, tool_name: 'Bash' })],
+  seq('a stepped-back Claude App wait, and its end at the next tool event', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('PermissionRequest', 's1', R, { ...app, tool_name: 'Bash' }), 'Claude App'],
+    [2000, [W('notchmeow', 'approval', ['main:approval:app'], { waiting: 1 })], ['main:Waiting in Claude App']], [3000, p('PostToolUse', 's1', R, { ...app, tool_name: 'Bash' })], [4000, [W('notchmeow', 'working', ['main:working'])]]]);
+  seq('a stepped-back Claude App wait ends by itself after 10 min', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('PermissionRequest', 's1', R, { ...app, tool_name: 'Bash' }), 'Claude App'],
     [1000 + 10 * MIN - 1, [W('notchmeow', 'approval', ['main:approval:app'], { waiting: 1 })]], [1000 + 10 * MIN, [W('notchmeow', 'idle', ['main:idle'])]]]);
-  seq('a question notification from the Claude app, ended by Stop', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('Notification', 's1', R, { ...app, message: 'Which file should I use?' })],
-    [1500, [W('notchmeow', 'question', ['main:question:app'], { waiting: 1 })]], [2000, p('Stop', 's1', R, app)], [2100, [W('notchmeow', 'finished', ['main:finished'])]]]);
+  seq('a Claude App approval on a notch card ends after 120 s, as a terminal one does (B8)', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('PermissionRequest', 's1', R, { ...app, tool_name: 'Bash' })],
+    [1000 + 119000, [W('notchmeow', 'approval', ['main:approval'], { waiting: 1 })], []], [1000 + 121000, [W('notchmeow', 'working', ['main:working'])]]]);
+  seq('a question notification from the Claude app is a card question, ended by Stop (B8)', [[0, p('UserPromptSubmit', 's1', R, app)], [1000, p('Notification', 's1', R, { ...app, message: 'Which file should I use?' })],
+    [1500, [W('notchmeow', 'question', ['main:question'], { waiting: 1 })]], [2000, p('Stop', 's1', R, app)], [2100, [W('notchmeow', 'finished', ['main:finished'])]]]);
   seq("a notch card approval ends after 120 s, the hook's wait", [[0, p('UserPromptSubmit', 's1', R)], [1000, p('PermissionRequest', 's1', R, { tool_name: 'Bash' })],
     [1000 + 119000, [W('notchmeow', 'approval', ['main:approval'], { waiting: 1 })]], [1000 + 121000, [W('notchmeow', 'working', ['main:working'])]]]);
   seq('a notch card question ends after 130 s', [[0, p('UserPromptSubmit', 's1', R)], [1000, p('PreToolUse', 's1', R, { tool_name: 'AskUserQuestion' })],

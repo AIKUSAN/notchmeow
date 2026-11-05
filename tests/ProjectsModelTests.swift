@@ -210,11 +210,11 @@ enum ProjectsModelTests {
         t2b.fireOne()
         CT.check("a tick (ten quiet minutes later) keeps the pin too", m2b.pinned, pinId)
 
-        CT.section("a Claude App approval counts once and is in the app")
+        CT.section("a stepped-back Claude App approval counts once and is in the app (B8: only a stepped-back one is)")
         let c3 = Clock(base), t3 = Timers(), m3 = makeModel(c3, t3)
         m3.feed(payload: payload("SessionStart", "app1", cwd: pathA, ["nm_agent": "claude-desktop"]))
         c3.t = base + 1000
-        m3.feed(payload: payload("PermissionRequest", "app1", cwd: pathA, ["nm_agent": "claude-desktop", "tool_name": "Bash", "tool_input": ["command": "git push"]]))
+        m3.feed(payload: payload("PermissionRequest", "app1", cwd: pathA, ["nm_agent": "claude-desktop", "tool_name": "Bash", "tool_input": ["command": "git push"]]), waitIn: "Claude App")
         let v3 = m3.view()
         CT.check("the approval counts once", v3.waiting, 1)
         CT.checkTrue("its row is waiting in the app", v3.projects.first?.sessions.first?.waitingInApp == true)
@@ -339,11 +339,14 @@ enum ProjectsModelTests {
                  ProjectsClock.nextDelay(regAt([(t - 119_000, start), (t - 119_000, payload("PermissionRequest", "s1", cwd: pathA, ["tool_name": "Bash"]))]), now: t), 1000)
         CT.check("a working session turns idle in 1 s",
                  ProjectsClock.nextDelay(regAt([(t - 599_000, start), (t - 599_000, payload("PreToolUse", "s1", cwd: pathA, ["tool_name": "Bash"]))]), now: t), 1000)
-        CT.check("a Claude App approval ends in 1 s",
+        CT.check("a Claude App approval on a card ends with the card's wait (B8)",
                  ProjectsClock.nextDelay(regAt([
-                    (t - 599_000, payload("SessionStart", "s1", cwd: pathA, ["nm_agent": "claude-desktop"])),
-                    (t - 599_000, payload("PermissionRequest", "s1", cwd: pathA, ["nm_agent": "claude-desktop", "tool_name": "Bash"])),
+                    (t - 119_000, payload("SessionStart", "s1", cwd: pathA, ["nm_agent": "claude-desktop"])),
+                    (t - 119_000, payload("PermissionRequest", "s1", cwd: pathA, ["nm_agent": "claude-desktop", "tool_name": "Bash"])),
                  ]), now: t), 1000)
+        let steppedApp = R.eventFrom(payload("PermissionRequest", "s1", cwd: pathA, ["nm_agent": "claude-desktop", "tool_name": "Bash"]), now: t - 119_000, waitIn: "Claude App")!
+        CT.check("a stepped-back Claude App wait is still open at 119 s: only the minute tick is next, not the card's 1 s (B8)",
+                 ProjectsClock.nextDelay(R.apply(PJRegistry.empty(home: "/Users/sam"), steppedApp), now: t), 60000)
         CT.check("a finished ending at exactly now has passed",
                  ProjectsClock.nextDelay(regAt([(t - 5200, start), (t - 5200, payload("Stop", "s1", cwd: pathA))]), now: t), 60000)
         CT.check("a card approval at exactly its end has passed",

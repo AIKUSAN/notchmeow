@@ -26,9 +26,9 @@ test("Windows paths: a worktree under a backslash repo is its side session; noth
   assert.equal(m.cwdOf("b"), "C:/dev/Code/app/.claude/worktrees/p1");
 });
 
-test("a Claude App request answered ask is waiting, labelled, counted, and ends by itself after 10 min", () => {
+test("a stepped-back Claude App request is waiting, labelled, counted, and ends by itself after 10 min", () => {
   const { w, m } = rig();
-  m.hook({ hook_event_name: "PermissionRequest", session_id: "d", cwd: "C:/dev/app", nm_agent: "claude-desktop", tool_name: "Bash", tool_input: { command: "ls" } });
+  m.hook({ hook_event_name: "PermissionRequest", session_id: "d", cwd: "C:/dev/app", nm_agent: "claude-desktop", tool_name: "Bash", tool_input: { command: "ls" } }, "Claude App");
   const v = m.frame(IN).view;
   assert.equal(v.waiting, 1);
   assert.deepEqual([v.projects[0].sessions[0].note, v.projects[0].sessions[0].host], ["Waiting in Claude App", "claude-app"]);

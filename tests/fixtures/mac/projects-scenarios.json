@@ -41,7 +41,7 @@
       ]
     },
     "claude-app-wait": {
-      "about": "A session in the Claude App asks for an approval: it counts once, is in the app (Waiting in Claude App) and ends at its next PreToolUse.",
+      "about": "A session in the Claude App asks for an approval while the app is in front (a stepped-back wait): it counts once, is in the app (Waiting in Claude App) and ends at its next PreToolUse.",
       "steps": [
         {"say": "The Claude App starts a session in notes.", "at": 0, "wait_ms": 0,
          "event": {"nm_agent": "claude-desktop", "hook_event_name": "SessionStart", "session_id": "s-app", "cwd": "/tmp/nm-projects-demo/notes"},
@@ -49,7 +49,7 @@
         {"say": "The owner sends a prompt in the app.", "at": 1000, "wait_ms": 1000,
          "event": {"nm_agent": "claude-desktop", "hook_event_name": "UserPromptSubmit", "session_id": "s-app", "cwd": "/tmp/nm-projects-demo/notes", "prompt": "draft the reply"},
          "expect": {"projects": ["notes:working:0"], "rows": {"notes": ["main:working"]}}},
-        {"say": "The app asks for a permission: amber, counted once, in the app.", "at": 2000, "wait_ms": 1000,
+        {"say": "The app asks for a permission while it is in front, so the notch steps back: amber, counted once, in the app.", "at": 2000, "wait_ms": 1000, "waitIn": "Claude App",
          "event": {"nm_agent": "claude-desktop", "hook_event_name": "PermissionRequest", "session_id": "s-app", "cwd": "/tmp/nm-projects-demo/notes", "tool_name": "Bash", "tool_input": {"command": "git push"}},
          "expect": {"projects": ["notes:approval:1"], "rows": {"notes": ["main:approval"]}, "notes": ["main:Waiting in Claude App"], "waiting": 1, "layout": "projects"}},
         {"say": "The owner answers in the app: the next PreToolUse ends the wait.", "at": 3000, "wait_ms": 1000,

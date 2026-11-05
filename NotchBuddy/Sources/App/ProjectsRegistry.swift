@@ -253,12 +253,12 @@ enum ProjectsRegistry {
         let direct = idText(p["session_id"])
         let sessionId = direct.isEmpty ? idText(p["conversation_id"]) : direct
         guard !sessionId.isEmpty else { return nil }
-        let stepped = !fromApp && ((waitIn as? String).map { !ProjectsRules.jsTrim($0).isEmpty } ?? false)
+        let stepped = (waitIn as? String).map { !ProjectsRules.jsTrim($0).isEmpty } ?? false
         let cwd = (p["cwd"] as? String).flatMap { $0.utf8.count <= cwdMaxBytes ? $0 : nil } ?? ""   // over the cap: read as none (a first-seen ask files under home, other kinds start nothing)
         return PJEvent(at: now, agent: claudeTag, kind: kind, sessionId: sessionId, cwd: cwd,
                        subagentId: idText(p["agent_id"]), subagentType: subTypeText(p["agent_type"]), fromApp: fromApp,
                        termProgram: idText(p["term_program"]), bundleId: idText(p["bundle_id"]),
-                       waitIn: fromApp ? "" : ProjectsRules.cutTo(ProjectsRules.hostText(waitIn), waitInMax), stepped: stepped)
+                       waitIn: ProjectsRules.cutTo(ProjectsRules.hostText(waitIn), waitInMax), stepped: stepped)
     }
 
     // MARK: - The registry
@@ -320,7 +320,7 @@ enum ProjectsRegistry {
     }
 
     /// The registry after one event: a new registry, the input never changed. It prunes first at the event's time; a session takes its project from
-    /// its first folder and keeps it. An approval or question with a non-blank waitIn is a stepped-back wait (`inApp`, which ends at APP_WAIT_MS).
+    /// its first folder and keeps it. An approval or question with a non-blank waitIn is a stepped-back wait (`inApp`, which ends at APP_WAIT_MS); a Claude App ask with no waitIn is a card wait (B8).
     static func apply(_ registry: PJRegistry, _ ev: PJEvent) -> PJRegistry {
         let at = timeOf(ev.at, registry.sessions)
         var c = prune(registry, now: at)
@@ -356,7 +356,7 @@ enum ProjectsRegistry {
         case "approval", "question":
             s.run = "working"
             s.pending = s.pending.filter { !same($0.by, by) }
-            s.pending.append(PJPending(by: by, kind: ev.kind, at: at, inApp: s.fromApp || ev.stepped, waitIn: ev.waitIn))
+            s.pending.append(PJPending(by: by, kind: ev.kind, at: at, inApp: ev.stepped, waitIn: ev.waitIn))
             if s.pending.count > pendingMax { s.pending.removeFirst(s.pending.count - pendingMax) }   // the newest asks stay (see `pendingMax`)
             touch("approval")
         case "stop":

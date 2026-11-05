@@ -97,11 +97,11 @@ enum ProjectsRegistryTests {
 
         CT.section("registry-cases.json, cases: the steps, the views, the notes and the typed short form")
         let reg = CT.fixture("registry-cases.json", dir: "projects")
-        let regCases = PJFixtureRows.group("registry-cases.json", reg, "cases", expect: 31, keys: ["name", "home", "steps"])
+        let regCases = PJFixtureRows.group("registry-cases.json", reg, "cases", expect: 32, keys: ["name", "home", "steps"])
         let regCaps = PJFixtureRows.group("registry-cases.json", reg, "caps", expect: 8, keys: ["name", "home", "events", "expect"])
         let regPresentation = PJFixtureRows.group("registry-cases.json", reg, "presentation", expect: 7, keys: ["name", "home", "payloads", "view", "expect"])
         // Every step is exactly one of two things: an event to apply (`payload`) or a view to check (`view` with its `expect`). A step that is neither, or both, or a view
-        // without its expect, is a renamed key: it fails instead of being skipped. The numbers are the fixture's today (103 and 52: a deliberate change updates them).
+        // without its expect, is a renamed key: it fails instead of being skipped. The numbers are the fixture's today (105 and 54: a deliberate change updates them).
         var payloadSteps = 0, viewSteps = 0
         for c in regCases {
             let name = c["name"] as? String ?? ""
@@ -129,7 +129,7 @@ enum ProjectsRegistryTests {
             }
             CT.checkRows(name, d)
         }
-        CT.check("registry-cases.json: the cases hold 103 event steps and 52 view steps", [payloadSteps, viewSteps], [103, 52])
+        CT.check("registry-cases.json: the cases hold 105 event steps and 54 view steps", [payloadSteps, viewSteps], [105, 54])
 
         CT.section("registry-cases.json, caps: the caps and the clock's edges")
         for c in regCaps {
