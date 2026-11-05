@@ -40,7 +40,7 @@ enum MusicWiringTests {
         CT.check("no script text, no hard-coded notification name, no launch call, no track clean-up left in the controller", forbidden.filter { c.contains($0) }, [])
 
         CT.section("Open: the shown app by its bundle ID, never Music for Spotify, no launch call")
-        CT.checkTrue("openMusic asks MusicFollow.openApp for the app", c.contains("MusicFollow.openApp(shown: shownApp)"))
+        CT.checkTrue("openMusic asks MusicFollow.openApp for the app (the shown one, else the last shown)", c.contains("MusicFollow.openApp(shown: shownApp, lastShown: lastShown)"))
         CT.checkTrue("it finds a running app by bundle ID and otherwise opens it by its URL", c.contains("urlForApplication(withBundleIdentifier: app.bundleId)") && c.contains("if let url = NSWorkspace.shared.urlForApplication"))
         CT.checkTrue("the hard-coded Music path is gone", !c.contains("/System/Applications/Music.app"))
 
@@ -51,7 +51,7 @@ enum MusicWiringTests {
         CT.check("noteDenied is called from the runner only, and is generation-guarded", count("noteDenied(", in: c), 2)
         CT.checkTrue("a refusal is recorded only if its generation is current and the pill is on", c.contains("func noteDenied(_ app: MusicApp, generation gen: Int) {\n        guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive) else { return }"))
         CT.checkTrue("the control captures the generation before it sends", c.contains("let gen = generation\n        Task { await send(app, MusicFollow.script(command, for: app), generation: gen) }"))
-        CT.checkTrue("the pill going off keeps both refusals: the refusal is macOS's answer, so it survives the toggle", c.contains("private func clearState() {\n        follow.clear()\n        publish()"))
+        CT.checkTrue("the pill going off keeps both refusals (macOS's answer survives the toggle) and forgets the cards and covers", c.contains("private func clearState() {\n        follow.clear()\n        cards = [:]\n        covers.clear()\n        publish()"))
         CT.check("no refusal is cleared on the pill's off (count of the reset lines)", count("denied = []", in: c) + count("lastDenied = nil", in: c), 0)
 
         CT.section("the refusal check: once per expansion, never a prompt, no timer")
@@ -87,6 +87,27 @@ enum MusicWiringTests {
         CT.check("one request in the loader", count("session.bytes(for:", in: loader), 1)
         let fetchBanned = ["URLSession.shared", "oembed", "oEmbed", "http://", "UserDefaults", "FileManager", "write(to:", "appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "Task.sleep", "NSImage(data:"]
         CT.check("no shared session, no oEmbed, no plain http, nothing stored or logged, no timer", fetchBanned.filter { loader.contains($0) || card.contains($0) }, [])
+
+        CT.section("the card's reads and controls (option C): only while the card is on screen, through the one guarded path, never on a timer")
+        let cardNeedles = [
+            "guard cardOnScreen, isPillActive, isRunning(app), UserDefaults.standard.bool(forKey: app.grantedKey) else { return }",
+            "guard !readsInFlight.contains(app) else { readsAgain.insert(app); return }",
+            "await send(app, MusicCardScripts.detail(for: app), generation: gen)",
+            "await send(app, MusicCardScripts.script(command, for: app), generation: gen)",
+            "await send(app, MusicCardScripts.appleMusicArtwork, generation: gen)",
+            "if onScreen, !was, let app = follow.shown { readCard(app) }",
+            "if newTrack, follow.shown == app { readCard(app) }",
+            "if !wasGranted, cardOnScreen, follow.shown == app { readCard(app) }",
+            "position: MusicCardRules.cleanPosition(position), duration: MusicCardRules.cleanDuration(duration)",
+            "MusicCardRules.sendsVolume(lastSent: volumeSentAt, now: now, final: final)",
+            "bytes.isEmpty || bytes.count > MusicArtworkRule.maxLocalBytes ? .error : .data(bytes)",
+            "guard cardOnScreen, follow.shown == app, let key = coverKey(), coverLoading != key else { return }",
+        ]
+        CT.check("the controller has every card needle", cardNeedles.filter { !c.contains($0) }, [])
+        CT.check("a cover is fetched in one place", count("MusicArtworkLoader.shared.spotifyCover(", in: c), 1)
+        let receiveBody = c.components(separatedBy: "func receive(").dropFirst().first?.components(separatedBy: "func noteDenied(").first ?? "?"
+        CT.checkTrue("a notification brings no address and no control: receive reads the card at most", !receiveBody.contains("artworkURL") && !receiveBody.contains("MusicCardScripts.script(") && !receiveBody.contains("control("))
+        CT.check("the generation is still bumped by the integrations sink only", count("generation += 1", in: c), 1)
 
         CT.section("the view: words and the marker only")
         let viewNeedles = [
