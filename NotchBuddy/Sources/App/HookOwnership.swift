@@ -16,11 +16,13 @@ enum HookOwnership {
         return folders.contains(String(parts[parts.count - 2])) && plainArguments(first.rest)
     }
 
-    /// True when what follows the first word is empty or only spaces and plain characters: ASCII letters and digits,
-    /// and `- _ . / = : , + @`. A quote, a backslash, `; | & $`, a backtick, `< > ( )`, a tab or a newline makes the
-    /// command not ours, so a user's hook cannot hide shell syntax behind the relay's path.
+    /// True when what follows the first word is empty, or starts with a space and then holds only plain characters:
+    /// ASCII letters and digits, and `- _ . / = : , + @`, with spaces between them. A quote, a backslash, `; | & $`,
+    /// a backtick, `< > ( )`, a tab or a newline makes the command not ours, and so does a letter glued to a closing
+    /// quote (`"/x/NotchMeow/nm-hook"x`), so a user's hook cannot hide shell syntax behind the relay's path.
     private static func plainArguments(_ rest: Substring) -> Bool {
-        rest.allSatisfy { $0 == " " || ($0.isASCII && ($0.isLetter || $0.isNumber || "-_./=:,+@".contains($0))) }
+        guard rest.isEmpty || rest.first == " " else { return false }
+        return rest.allSatisfy { $0 == " " || ($0.isASCII && ($0.isLetter || $0.isNumber || "-_./=:,+@".contains($0))) }
     }
 
     /// `groups` (one event's list in `settings["hooks"]`) without NotchMeow's hooks. A group that also holds a

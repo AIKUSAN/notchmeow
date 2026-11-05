@@ -62,6 +62,10 @@ enum HookOwnershipTests {
             "\"/x/NotchMeow/nm-hook\" --ask\tx",
             #""/x/NotchMeow/nm-hook" 'x'"#,
             #""/x/NotchMeow/nm-hook" --ask\"#,
+            #""/x/NotchMeow/nm-hook"x"#,
+            #""/x/NotchMeow/nm-hook"--ask"#,
+            #"/bin/sh "/x/NotchMeow/nm-hook"x"#,
+            "/x/NotchMeow/nm-hook--ask",
         ]
         for command in notOursArguments {
             CT.checkTrue("not ours: \(command)", !HookOwnership.isOurs(command))
