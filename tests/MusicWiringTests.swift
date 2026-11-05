@@ -74,6 +74,20 @@ enum MusicWiringTests {
         CT.checkTrue("fetch captures it before its send", c.contains("let gen = generation"))
         CT.checkTrue("and applies the result only through the rule", c.contains("MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive)"))
 
+        CT.section("the cover's fetch (option C): Spotify's image servers only, nothing kept, nothing followed")
+        let loader = source("MusicArtworkLoader.swift"), card = source("MusicCard.swift")
+        CT.checkTrue("MusicArtworkLoader.swift and MusicCard.swift are GitHub-only", loader.hasPrefix("#if !APPSTORE") && loader.hasSuffix("#endif\n") && card.hasPrefix("#if !APPSTORE") && card.hasSuffix("#endif\n"))
+        let loaderNeedles = [
+            "URLSessionConfiguration.ephemeral", "config.httpCookieStorage = nil", "config.httpShouldSetCookies = false", "config.urlCache = nil", "config.urlCredentialStorage = nil",
+            "config.timeoutIntervalForResource = MusicArtworkRule.timeout", "session.sessionDescription = Self.marker", "static let marker = \"NM_MUSIC_ARTWORK_FETCH\"",
+            "willPerformHTTPRedirection", "bytes.count > MusicArtworkRule.maxBytes", "kCGImageSourceThumbnailMaxPixelSize: MusicArtworkRule.thumbnailPixels",
+        ]
+        CT.check("the loader has every needle", loaderNeedles.filter { !loader.contains($0) }, [])
+        CT.check("the address is checked before the request and again on the response", count("MusicArtworkRule.allowedURL(", in: loader), 2)
+        CT.check("one request in the loader", count("session.bytes(for:", in: loader), 1)
+        let fetchBanned = ["URLSession.shared", "oembed", "oEmbed", "http://", "UserDefaults", "FileManager", "write(to:", "appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "Task.sleep", "NSImage(data:"]
+        CT.check("no shared session, no oEmbed, no plain http, nothing stored or logged, no timer", fetchBanned.filter { loader.contains($0) || card.contains($0) }, [])
+
         CT.section("the view: words and the marker only")
         let viewNeedles = [
             "MusicCardView()\n                .accessibilityIdentifier(MusicController.marker)",
