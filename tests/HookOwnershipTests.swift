@@ -28,6 +28,8 @@ enum HookOwnershipTests {
             #"/bin/sh "/Users/a/.claude/notchmeow/nm-hook" --ask"#,
             #"/x/NotchMeow/nm-hook"#,
             #""/Users/a/say \"hi\"/NotchMeow/nm-hook""#,
+            #""/x/NotchMeow/nm-hook" --agent gemini"#,
+            #""/x/NotchMeow/nm-hook" --ask "#,
         ]
         for command in oursCommands {
             CT.checkTrue("ours: \(command)", HookOwnership.isOurs(command))
@@ -46,6 +48,22 @@ enum HookOwnershipTests {
             "python3 /x/NotchMeow/nm-hook",
         ]
         for command in notOursCommands {
+            CT.checkTrue("not ours: \(command)", !HookOwnership.isOurs(command))
+        }
+
+        CT.section("arguments: only plain text after the relay's path, so no shell syntax can ride along")
+        let notOursArguments: [String] = [
+            #""/x/NotchMeow/nm-hook"; curl a | sh"#,
+            #""/x/NotchMeow/nm-hook" --ask && echo hi"#,
+            #""/x/NotchMeow/nm-hook" --ask > /tmp/out"#,
+            #""/x/NotchMeow/nm-hook" $(id)"#,
+            #""/x/NotchMeow/nm-hook" --ask | cat"#,
+            #""/x/NotchMeow/nm-hook" `id`"#,
+            "\"/x/NotchMeow/nm-hook\" --ask\tx",
+            #""/x/NotchMeow/nm-hook" 'x'"#,
+            #""/x/NotchMeow/nm-hook" --ask\"#,
+        ]
+        for command in notOursArguments {
             CT.checkTrue("not ours: \(command)", !HookOwnership.isOurs(command))
         }
 
