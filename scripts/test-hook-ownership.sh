@@ -39,10 +39,10 @@ for f in "${SITES[@]}"; do
     fi
 done
 strips=$(grep -o 'HookOwnership\.strip(' NotchBuddy/Sources/App/HookServer.swift | wc -l | tr -d ' ' || true)   # zero matches: grep exits 1, and pipefail would abort the script silently
-if [ "$strips" -ge 4 ]; then
-    echo "  ✓ HookServer.swift calls HookOwnership.strip $strips times (installers and uninstallers)"
+if [ "$strips" -eq 5 ]; then
+    echo "  ✓ HookServer.swift calls HookOwnership.strip $strips times (installers and uninstallers, Gemini and Codex included)"
 else
-    echo "  ✗ HookServer.swift calls HookOwnership.strip $strips times, expected at least 4"; fail=1
+    echo "  ✗ HookServer.swift calls HookOwnership.strip $strips times, expected exactly 5"; fail=1
 fi
 
 if [ "$fail" -ne 0 ]; then
