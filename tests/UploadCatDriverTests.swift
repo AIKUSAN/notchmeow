@@ -148,6 +148,31 @@ enum UploadCatDriverTests {
         for _ in 0..<50 { tokens.append(gen.begin()) }
         CT.checkTrue("fifty tokens in a row are strictly increasing", zip(tokens, tokens.dropFirst()).allSatisfy { $0 < $1 } && Set(tokens).count == 50)
         CT.checkTrue("after many drops only the last token is current", tokens.dropLast().allSatisfy { !gen.isCurrent($0) } && gen.isCurrent(tokens.last!))
+
+        CT.section("the Ask half: while the Shelf half shows, the cat stays left of the centre line; without it, the cat follows the pointer to 580 as before")
+        func settle(split: Bool) -> (peak: Double, settled: Double) {
+            seq.enterZone(x: 600, y: 280)
+            var peak = 0.0, last = 0.0
+            for k in 1...180 {
+                last = seq.frame(at: Date().addingTimeInterval(Double(k) / 60), split: split).x
+                peak = max(peak, last)
+            }
+            seq.deactivate()
+            return (peak, last)
+        }
+        let shelfShowing = settle(split: true)
+        CT.checkNear("with the Shelf half showing, the cat settles at the split clamp (x 270) with the pointer at 600", shelfShowing.settled, USC.FOLLOW_MAX_SPLIT)
+        CT.checkTrue("and its body (31 pt either side) stays left of the centre line at 320 on the way", shelfShowing.peak + USC.D_BOX / 2 < 320)
+        CT.checkNear("without it, the cat follows the pointer to 580 as before", settle(split: false).settled, USC.FOLLOW_MAX)
+        let entry = Date()
+        seq.enterZone(x: 600, y: 280)
+        let start = seq.frame(at: entry, split: true)
+        CT.checkNear("the cat starts at the Ask half's rest (x 80) when the Shelf half shows from the first frame", start.x, USC.REST_X_SPLIT)
+        CT.checkTrue("so the drop text is not dimmed at the start", start.textAlpha == 1)
+        seq.deactivate()
+        seq.enterZone(x: 600, y: 280)
+        CT.checkNear("without the Shelf half the cat starts at its usual rest (x 140)", seq.frame(at: entry, split: false).x, USC.REST_X)
+        seq.deactivate()
         CT.finish()
     }
 }

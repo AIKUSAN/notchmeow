@@ -22,6 +22,10 @@ export const USC = {
   FOLLOW_MAX: 580, // CARD_X + CARD_W - 50
   TEXT_X: 196,
   TEXT_Y: 94,
+  // The Ask half while the right half of the drop view shows (the left half of the card): the cat's clamp and the drop text's x. Same numbers as the Mac.
+  REST_X_SPLIT: 80,
+  FOLLOW_MAX_SPLIT: 270,
+  TEXT_X_SPLIT: 120,
   BAR_X0: 46,
   BAR_X1: 520,
   BAR_Y: 118,
@@ -130,6 +134,8 @@ export interface UploadFrame {
   lookX: number;
   lookY: number;
   fileVisible: boolean;
+  /** The right half of the drop view is showing: the cat is kept to the Ask half and the drop text sits at `USC.TEXT_X_SPLIT`. */
+  split: boolean;
   suck: number;
   zoneOver: boolean;
   zoneAlpha: number;
@@ -161,6 +167,7 @@ function restFrame(): UploadFrame {
     lookX: 0,
     lookY: 0,
     fileVisible: true,
+    split: false,
     suck: 0,
     zoneOver: false,
     zoneAlpha: 1,
@@ -314,26 +321,29 @@ class UploadSequence {
 
   // ── Public entry point ────────────────────────────────────────────────────
 
-  frame(): UploadFrame {
+  /** `split`: the right half of the drop view is showing, so the Ask half is the left part of the card (the Mac's split layout). */
+  frame(split = false): UploadFrame {
     if (!this.isActive) return restFrame();
     const t = this.tRef();
-    this.simulateTo(t);
-    return this.computeFrame(t);
+    // The cat starts from the split rest (x 80) when the right half shows from the first frame, before the spring has moved.
+    if (split && this.t === USC.ENTRY_T_REF) this.bx = new USSpring(USC.REST_X_SPLIT);
+    this.simulateTo(t, split);
+    return this.computeFrame(t, split);
   }
 
   // ── Simulation ────────────────────────────────────────────────────────────
 
-  private simulateTo(target: number) {
+  private simulateTo(target: number, split: boolean) {
     // A long stall (a background tab, a dragged window) must not spin here.
     if (target - this.t > 2) this.t = target - 2;
     while (this.t < target - 1e-10) {
       const dt = Math.min(USC.DT, target - this.t);
-      this.stepOnce(dt);
+      this.stepOnce(dt, split);
       this.t += dt;
     }
   }
 
-  private stepOnce(dt: number) {
+  private stepOnce(dt: number, split: boolean) {
     const isDragging = this.dropWall == null;
 
     // Horizontal follow and lock, only while dragging inside the zone.
@@ -344,7 +354,7 @@ class UploadSequence {
         this.lockAt = this.t;
       }
       if (this.locked && dist > USC.LOCK_OUT) this.locked = false;
-      const tx = Math.max(USC.FOLLOW_MIN, Math.min(USC.FOLLOW_MAX, this.cursorX));
+      const tx = Math.max(USC.FOLLOW_MIN, Math.min(split ? USC.FOLLOW_MAX_SPLIT : USC.FOLLOW_MAX, this.cursorX));
       const response = this.locked ? 0.18 : 0.35;
       const damping = this.locked ? 0.75 : 0.7;
       this.bx.step(tx, response, damping, dt);
@@ -358,9 +368,10 @@ class UploadSequence {
 
   // ── Frame computation ─────────────────────────────────────────────────────
 
-  private computeFrame(t: number): UploadFrame {
+  private computeFrame(t: number, split: boolean): UploadFrame {
     const f = restFrame();
     f.t = t;
+    f.split = split;
     f.cursorX = this.cursorX;
     f.cursorY = this.cursorY;
     const progEnd = this.progEnd;
@@ -462,7 +473,8 @@ class UploadSequence {
     // Content alphas.
     f.zoneOver = this.entered >= 0 && pt < USC.T_CHEW_END;
     f.zoneAlpha = 1 - seg(pt, USC.T_CHEW_END, USC.T_CHEW_END + 0.2);
-    f.textAlpha = f.zoneAlpha * (x > USC.TEXT_X - 40 && isDragging ? 0.25 : 1);
+    const textX = split ? USC.TEXT_X_SPLIT : USC.TEXT_X;
+    f.textAlpha = f.zoneAlpha * (x > textX - 40 && isDragging ? 0.25 : 1);
     f.barReveal =
       eOut(seg(pt, USC.T_BAR_IN, USC.T_BAR_IN + 0.25)) * (1 - seg(pt, growStart, growStart + 0.2));
     f.barAlpha =

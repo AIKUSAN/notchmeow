@@ -179,9 +179,11 @@ export class UploadCanvas {
   private drawDropText(ctx: CanvasRenderingContext2D, f: UploadFrame) {
     ctx.save();
     ctx.globalAlpha = f.textAlpha;
-    text(ctx, "Drop your files here", USC.TEXT_X, USC.TEXT_Y - 4, `500 13px ${FONT}`, "#D5D7DB");
+    // While the right half shows the text sits in the Ask half: the chips end at 312.5 (under the centre line's 320).
+    const textX = f.split ? USC.TEXT_X_SPLIT : USC.TEXT_X;
+    text(ctx, "Drop your files here", textX, USC.TEXT_Y - 4, `500 13px ${FONT}`, "#D5D7DB");
 
-    let cx = USC.TEXT_X;
+    let cx = textX;
     for (const chip of ["PDF", "Images", "Code", "Docs"]) {
       // The macOS port measures chips the same rough way, so the row lines up.
       const w = chip.length * 6.5 + 16;

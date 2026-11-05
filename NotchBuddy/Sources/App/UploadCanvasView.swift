@@ -15,7 +15,7 @@ struct UploadCanvasView: View {
 
     var body: some View {
         TimelineView(.animation) { tl in
-            let f = engine.frame(at: tl.date)
+            let f = engine.frame(at: tl.date, split: state.dropHalf != nil)
             let wallTime = tl.date.timeIntervalSinceReferenceDate
 
             ZStack(alignment: .topLeading) {
@@ -166,10 +166,12 @@ struct UploadCanvasView: View {
         let label = Text("Drop your files here")
             .font(.system(size:13, weight:.medium))
             .foregroundColor(Color(hex:"#D5D7DB"))
-        tCtx.draw(label, at: CGPoint(x: USC.TEXT_X, y: USC.TEXT_Y - 4), anchor: .leading)
+        // While the Shelf half shows the text sits in the Ask half: the chips end at 312.5 (under the centre line's 320).
+        let textX = f.split ? USC.TEXT_X_SPLIT : USC.TEXT_X
+        tCtx.draw(label, at: CGPoint(x: textX, y: USC.TEXT_Y - 4), anchor: .leading)
 
         let chips = ["PDF","Images","Code","Docs"]
-        var cx = USC.TEXT_X
+        var cx = textX
         for chip in chips {
             let chipText = Text(chip).font(.system(size:11, weight:.medium)).foregroundColor(Color(hex:"#B9BDC4"))
             // measure approximate width

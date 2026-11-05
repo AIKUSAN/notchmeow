@@ -44,19 +44,19 @@ enum Shot {
 }
 
 /// A stand-in for the upload canvas's card (the real canvas needs the cat engine): the same card, border, text and chips at the same places, so the layer's reach can be judged by eye.
-/// The proof that the Ask half is untouched is `--ask-check` and `scripts/check-ask-unchanged.sh`, not this picture.
+/// The proof that the layer draws nothing left of the centre line is `--ask-check`, not this picture.
 struct MockAskCanvas: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.black)
             RoundedRectangle(cornerRadius: 20).fill(Color(red: 0.051, green: 0.055, blue: 0.063)).frame(width: 620, height: 124).offset(x: 10, y: 42)
             RoundedRectangle(cornerRadius: 19.5).strokeBorder(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])).frame(width: 618.5, height: 122.5).offset(x: 10.75, y: 42.75)
-            Text("Drop your files here").font(.system(size: 13, weight: .medium)).foregroundColor(Color(hex: "#D5D7DB")).offset(x: 196, y: 82)
+            Text("Drop your files here").font(.system(size: 13, weight: .medium)).foregroundColor(Color(hex: "#D5D7DB")).offset(x: 120, y: 82)
             ForEach(Array(["PDF", "Images", "Code", "Docs"].enumerated()), id: \.offset) { i, chip in
-                let x = [196.0, 237.5, 298.5, 346.5][i], w = Double(chip.count) * 6.5 + 16
+                let x = [120.0, 161.5, 222.5, 270.5][i], w = Double(chip.count) * 6.5 + 16
                 Text(chip).font(.system(size: 11, weight: .medium)).foregroundColor(Color(hex: "#B9BDC4")).frame(width: w, height: 18).background(Capsule().fill(Color.white.opacity(0.07))).offset(x: x, y: 103)
             }
-            Image(systemName: "pawprint.fill").font(.system(size: 30)).foregroundColor(Color(hex: "#8E939C")).offset(x: 140, y: 88)
+            Image(systemName: "pawprint.fill").font(.system(size: 30)).foregroundColor(Color(hex: "#8E939C")).offset(x: 80, y: 88)
         }
         .frame(width: 640, height: 176, alignment: .topLeading)
         .clipShape(RoundedRectangle(cornerRadius: 22))
