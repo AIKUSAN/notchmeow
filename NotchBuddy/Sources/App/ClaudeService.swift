@@ -227,6 +227,8 @@ final class ClaudeService {
         guard CompanionChatRules.canOpen(streaming: state.chatStreaming, busy: state.stateOverride == .thinking) else { return }
         guard let stored = Companion.shared.store.conversation(id: id) else { return }
         clearConversation(state: state)
+        // A chat that had a file keeps the File questions route when reopened: its file text is not restored, so the turns alone do not show it.
+        if stored.messages.contains(where: { !$0.files.isEmpty }) { conversation.restoreFile() }
         for (m, r) in zip(stored.messages, CompanionChatRules.restored(stored.messages)) {
             if r.role == "user" {
                 conversation.addUser(r.modelText)

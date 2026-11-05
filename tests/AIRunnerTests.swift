@@ -178,6 +178,25 @@ enum AIRunnerTests {
         c.addUser("a new question")
         T.check("after a reset: Chat again", c.feature, .chat)
         T.check("and it goes to the cloud again", providerFor(c), .anthropic)
+
+        // A chat reopened from a stored conversation that had a file: the file text is not restored, but the route stays File questions.
+        var reopened = Conversation()
+        reopened.restoreFile()
+        reopened.addUser("what did the file say?")
+        T.check("a reopened chat that had a file is File questions", reopened.feature, .files)
+        T.check("and goes to the local model, not the cloud", providerFor(reopened), .ollama)
+        reopened.addAssistant("It said so.")
+        reopened.addUser("and now?")
+        T.check("any later message of it too", reopened.feature, .files)
+        var reopenedPlain = Conversation()
+        reopenedPlain.addUser("hi")
+        reopenedPlain.addAssistant("hello")
+        T.check("a reopened chat with no file is still Chat", reopenedPlain.feature, .chat)
+        T.check("and goes to the cloud", providerFor(reopenedPlain), .anthropic)
+        // New chat (ClaudeService.clearConversation) starts over with a new Conversation, so the restored route goes too.
+        reopened = Conversation()
+        reopened.addUser("a new question")
+        T.check("after New chat a reopened file chat is Chat again", reopened.feature, .chat)
     }
 
     // MARK: - Copy (spec §5 table)

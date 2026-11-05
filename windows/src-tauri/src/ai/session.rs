@@ -927,7 +927,7 @@ fn settle(
 /// Files stay on File questions: once any message of the conversation holds a file, every turn
 /// uses that setting, whatever the webview asked for.
 fn effective_feature(asked: Feature, turns: &[Turn]) -> Feature {
-    if turns.iter().any(|t| !t.files.is_empty()) { Feature::Files } else { asked }
+    if carries_file(turns) { Feature::Files } else { asked }
 }
 
 /// One turn, start to finish. Never panics, never blocks an agent: every outcome
@@ -1635,6 +1635,30 @@ mod tests {
         let calls: Vec<serde_json::Value> = fake_calls(&log).into_iter().filter(|c| c["argv"][0] == "-p").collect();
         assert_eq!(calls.len(), 1);
         assert!(!tools_of(&calls[0]).is_empty(), "a chat with no file keeps Chat only's tools: {calls:?}");
+    }
+
+    #[test]
+    fn a_reopened_chat_that_had_a_file_routes_files() {
+        // A reloaded chat's stored file is not restored, but it still counts: the route stays File questions.
+        let had_file = loaded_turns(&[
+            LoadTurn { role: "user".into(), text: "read it".into(), files: true },
+            LoadTurn { role: "assistant".into(), text: "it says hi".into(), files: false },
+        ]);
+        assert_eq!(effective_feature(Feature::Chat, &had_file), Feature::Files, "a reopened chat that had a file is not Chat");
+        let plain = loaded_turns(&[
+            LoadTurn { role: "user".into(), text: "hi".into(), files: false },
+            LoadTurn { role: "assistant".into(), text: "hello".into(), files: false },
+        ]);
+        assert_eq!(effective_feature(Feature::Chat, &plain), Feature::Chat, "a reopened chat with no file stays Chat");
+    }
+
+    #[test]
+    fn a_new_chat_clears_the_reopened_file_route() {
+        let mut conv = Conversation::default();
+        conv.turns = loaded_turns(&[LoadTurn { role: "user".into(), text: "read it".into(), files: true }]);
+        assert_eq!(effective_feature(Feature::Chat, &conv.turns), Feature::Files, "precondition: the reopened chat routes Files");
+        conv.reset();
+        assert_eq!(effective_feature(Feature::Chat, &conv.turns), Feature::Chat, "after New chat the next route is Chat");
     }
 
     #[test]
