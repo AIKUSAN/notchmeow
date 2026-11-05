@@ -16,6 +16,10 @@ enum USC {
     static let FOLLOW_MIN: Double = 60    // CARD_X + 50
     static let FOLLOW_MAX: Double = 580   // CARD_X + CARD_W - 50
     static let TEXT_X: Double = 196;  static let TEXT_Y: Double = 94
+    // The Ask half while the Shelf half shows (the left half of the card): the cat's clamp, and the drop text's x.
+    static let REST_X_SPLIT: Double = 80
+    static let FOLLOW_MAX_SPLIT: Double = 270
+    static let TEXT_X_SPLIT: Double = 120
     static let BAR_X0: Double = 46;   static let BAR_X1: Double = 520;  static let BAR_Y: Double = 118
     static let CHOOSE_X: Double = 60; static let CHOOSE_Y: Double = 101; static let CHOOSE_D: Double = 62
     static let LOCK_IN:  Double = 60
@@ -129,6 +133,8 @@ struct USFrame {
     var dropped:     Bool   = false
     /// The dropped file is one the cat refuses (decided at the drop): it is coughed up as a hairball instead of chewed.
     var refused:     Bool   = false
+    /// The Shelf half is showing: the cat is kept to the Ask half (`USC.FOLLOW_MAX_SPLIT`) and the drop text sits at `USC.TEXT_X_SPLIT`.
+    var split:       Bool   = false
     var zoneAlpha:   Double = 1
     var textAlpha:   Double = 1
     var barReveal:   Double = 0
@@ -240,24 +246,26 @@ final class UploadSequenceEngine {
 
     // MARK: - Public entry point
 
-    func frame(at date: Date) -> USFrame {
+    func frame(at date: Date, split: Bool = false) -> USFrame {
         guard isActive else { return USFrame() }
         let t = tRef(at: date)
-        simulateTo(t)
-        return computeFrame(t: t)
+        // The cat starts from the split rest (x 80) when the right half shows from the first frame, before the spring has moved.
+        if split && sim.t == USC.ENTRY_T_REF { sim.bx = USSpring(v: USC.REST_X_SPLIT) }
+        simulateTo(t, split: split)
+        return computeFrame(t: t, split: split)
     }
 
     // MARK: - Simulation
 
-    private func simulateTo(_ tTarget: Double) {
+    private func simulateTo(_ tTarget: Double, split: Bool) {
         while sim.t < tTarget - 1e-10 {
             let dt = min(USC.DT, tTarget - sim.t)
-            stepOnce(dt: dt)
+            stepOnce(dt: dt, split: split)
             sim.t += dt
         }
     }
 
-    private func stepOnce(dt: Double) {
+    private func stepOnce(dt: Double, split: Bool) {
         let isDragging = (dropWallTime == nil)
 
         // Horizontal follow + lock (only while dragging and in zone)
@@ -267,7 +275,7 @@ final class UploadSequenceEngine {
                 sim.locked = true; sim.lockAt = sim.t
             }
             if sim.locked && dist > USC.LOCK_OUT { sim.locked = false }
-            let tx = max(USC.FOLLOW_MIN, min(USC.FOLLOW_MAX, cursorX))
+            let tx = max(USC.FOLLOW_MIN, min(split ? USC.FOLLOW_MAX_SPLIT : USC.FOLLOW_MAX, cursorX))
             if sim.locked {
                 sim.bx.step(target: tx,      response:0.18, damping:0.75, dt:dt)
                 sim.by.step(target: USC.REST_Y, response:0.18, damping:0.75, dt:dt)
@@ -287,9 +295,10 @@ final class UploadSequenceEngine {
 
     /// The frame of a refused file: the cat stays where it caught the file while it gags and coughs it up, then goes to its choose place. There is no
     /// chew, no progress bar, no check mark and no green wash, and the choose view with its refusal note starts to appear when the hairball is over.
-    private func computeRefusedFrame(t: Double) -> USFrame {
+    private func computeRefusedFrame(t: Double, split: Bool) -> USFrame {
         var f = USFrame()
         f.t = t
+        f.split = split
         f.cursorX = cursorX; f.cursorY = cursorY
         f.dropped = true; f.refused = true
         f.uploadDuration = 0
@@ -312,9 +321,10 @@ final class UploadSequenceEngine {
 
     // MARK: - Frame computation (mirrors reference frame(t))
 
-    private func computeFrame(t: Double) -> USFrame {
+    private func computeFrame(t: Double, split: Bool) -> USFrame {
         var f = USFrame()
         f.t = t
+        f.split = split
         f.cursorX = cursorX; f.cursorY = cursorY
         f.uploadDuration = uploadDuration
         f.progEnd   = progEnd
@@ -322,7 +332,7 @@ final class UploadSequenceEngine {
         f.growEnd   = growEnd
 
         let isDragging = (dropWallTime == nil)
-        if refused && !isDragging { return computeRefusedFrame(t: t) }
+        if refused && !isDragging { return computeRefusedFrame(t: t, split: split) }
         // For all phase-based calculations, clamp t to just before T_DROP while pre-drop
         // so long hovers don't accidentally trigger post-drop visuals.
         let pt = isDragging ? min(t, USC.T_DROP - USC.DT) : t
@@ -394,7 +404,8 @@ final class UploadSequenceEngine {
         f.dropped    = !isDragging
         f.zoneOver   = sim.entered >= 0 && pt < USC.T_CHEW_END
         f.zoneAlpha  = 1 - usSeg(pt, USC.T_CHEW_END, USC.T_CHEW_END + 0.20)
-        f.textAlpha  = f.zoneAlpha * ((x > USC.TEXT_X-40 && isDragging) ? 0.25 : 1.0)
+        let textX = split ? USC.TEXT_X_SPLIT : USC.TEXT_X
+        f.textAlpha  = f.zoneAlpha * ((x > textX-40 && isDragging) ? 0.25 : 1.0)
         f.barReveal  = usEOut(usSeg(pt, USC.T_BAR_IN, USC.T_BAR_IN+0.25))
                      * (1 - usSeg(pt, growStart, growStart+0.20))
         f.barAlpha   = usSeg(pt, USC.T_BAR_IN+0.05, USC.T_BAR_IN+0.25)

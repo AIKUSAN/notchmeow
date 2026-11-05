@@ -1,5 +1,5 @@
 // The two halves of the drop view (sub-project G1): Ask on the left, Shelf on the right, split at the island's centre line. This is a layer ON TOP of the drop canvas
-// (upload/canvas.ts), never a change to it: the canvas, the drop sequence and the views stay exactly as they were, and the layer only exists while files are dragged over the open
+// (upload/canvas.ts), which keeps its Ask side in the left half while the layer shows (USC.*_SPLIT); the layer only exists while files are dragged over the open
 // island. It takes no mouse (the OS drag does). The half that is hot is the one the pointer is in (State.dropZone, from the contract's zoneAt).
 
 import { h, svg } from "../views/dom";
@@ -15,7 +15,7 @@ export class ShelfZones {
 
   constructor() {
     const ask = h("div", { class: "sz-chip sz-ask", text: "Ask" });
-    // The cat follows the pointer onto the tray, so the words sit at the edges and the icon in the middle is faint: the cat stays in sight.
+    // The words sit at the edges and the icon in the middle is faint. The cat stays in the Ask half while this layer shows (USC.*_SPLIT).
     const shelf = h(
       "div",
       { class: "sz-shelf" },

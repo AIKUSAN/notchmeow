@@ -99,7 +99,7 @@ struct IslandContainer: View {
                             .frame(width: islandWidth, height: islandHeight)
                             .clipShape(IslandShape(width: islandWidth, height: islandHeight,
                                                   cornerRadius: cornerRadius, topRadius: islandTopRadius))
-                        // The Shelf half (sub-project G1): a layer over the canvas, only while files are dragged over the notch. The canvas under it, the Ask half, is as it ships.
+                        // The Shelf half (sub-project G1): a layer over the canvas, only while files are dragged over the notch. The canvas under it is the Ask half, laid out in the left half while this shows.
                         if state.view == .upload, let half = state.dropHalf {
                             ShelfDropLayer(half: half)
                                 .frame(width: islandWidth, height: islandHeight, alignment: .topLeading)

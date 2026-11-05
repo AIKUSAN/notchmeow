@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The Shelf half of the drop view (sub-project G1), drawn over the upload canvas while files are dragged over the notch. It is a layer on top of the canvas and nothing else: every pixel it
-// draws is in the right half (x from 320 on) of the 640 x 176 island, so the Ask half is the canvas as it ships. scripts/render-shelf.sh --ask-check proves it.
+// draws is in the right half (x from 320 on) of the 640 x 176 island, and the canvas lays its Ask side out in the left half while this layer shows (`USC.*_SPLIT`). scripts/render-shelf.sh --ask-check proves it.
 
 struct ShelfDropLayer: View {
     /// The half the pointer is over; the half lights up over Shelf.

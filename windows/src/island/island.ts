@@ -1552,7 +1552,7 @@ export class Island {
     }
 
     const uploadActive = this.uploadActive;
-    if (uploadActive) this.uploadCanvas.draw(UploadSeq.frame(), nowMs / 1000);
+    if (uploadActive) this.uploadCanvas.draw(UploadSeq.frame(State.fileDragOver), nowMs / 1000);
     this.uploadCanvas.el.classList.toggle("on", uploadActive);
     this.zones.sync(uploadActive && State.fileDragOver, State.dropZone);
     this.viewsEl.classList.toggle("hidden-by-upload", uploadActive);
