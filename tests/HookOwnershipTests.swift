@@ -68,6 +68,17 @@ enum HookOwnershipTests {
         CT.checkTrue("anyOurs: no ours in the groups", !HookOwnership.anyOurs([group("", [hook(lint)])]))
         CT.checkTrue("anyOurs: no groups", !HookOwnership.anyOurs([]))
 
+        CT.section("hookCount: hooks counted inside each group, anything that is not a list counts 0")
+        CT.check("two groups of one hook each count 2",
+                 HookOwnership.hookCount([group("A", [hook(lint)]), group("B", [hook(ours)])]), 2)
+        let withOurs: [[String: Any]] = [group("Bash", [hook(lint), hook(ours)])]
+        CT.check("a group with a user's hook and ours counts 2 before strip",
+                 HookOwnership.hookCount(withOurs), 2)
+        CT.check("the same group counts 1 after strip",
+                 HookOwnership.hookCount(HookOwnership.strip(withOurs)), 1)
+        CT.check("nil counts 0", HookOwnership.hookCount(nil), 0)
+        CT.check("a non-array value counts 0", HookOwnership.hookCount("not a list"), 0)
+
         CT.finish()
     }
 }

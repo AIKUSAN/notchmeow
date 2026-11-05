@@ -38,7 +38,7 @@ for f in "${SITES[@]}"; do
         echo "  ✗ $f does not call HookOwnership.isOurs or anyOurs"; fail=1
     fi
 done
-strips=$(grep -o 'HookOwnership\.strip(' NotchBuddy/Sources/App/HookServer.swift | wc -l | tr -d ' ')
+strips=$(grep -o 'HookOwnership\.strip(' NotchBuddy/Sources/App/HookServer.swift | wc -l | tr -d ' ' || true)   # zero matches: grep exits 1, and pipefail would abort the script silently
 if [ "$strips" -ge 4 ]; then
     echo "  ✓ HookServer.swift calls HookOwnership.strip $strips times (installers and uninstallers)"
 else

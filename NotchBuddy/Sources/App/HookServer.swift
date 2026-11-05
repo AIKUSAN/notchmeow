@@ -1302,18 +1302,13 @@ final class HookServer: @unchecked Sendable {
         return try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys])
     }
 
-    /// Hooks in one event's list, counted inside each group, so a group that loses one of its hooks counts as a change.
-    private func hookCount(_ value: Any) -> Int {
-        (value as? [[String: Any]] ?? []).reduce(0) { $0 + (($1["hooks"] as? [[String: Any]])?.count ?? 1) }
-    }
-
     /// Removes NotchMeow's hooks from settings.json. Returns false when there was nothing of ours to remove (the file is then left alone), true after a write.
     func uninstallClaudeHooks() throws -> Bool {
         let settingsURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/settings.json")
         var settings = try ConfigFileWrite.readObject(at: settingsURL, label: "~/.claude/settings.json")
         guard var hooks = settings["hooks"] as? [String: Any] else { return false }
-        let before = hooks.mapValues { hookCount($0) }
+        let before = hooks.mapValues { HookOwnership.hookCount($0) }
 
         for key in hooks.keys {
             if var matchers = hooks[key] as? [[String: Any]] {
@@ -1322,7 +1317,7 @@ final class HookServer: @unchecked Sendable {
                 else { hooks[key] = matchers }
             }
         }
-        guard hooks.mapValues({ hookCount($0) }) != before else { return false }
+        guard hooks.mapValues({ HookOwnership.hookCount($0) }) != before else { return false }
         settings["hooks"] = hooks
         let newData = try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys])
         try ConfigFileWrite.write(newData, to: settingsURL)

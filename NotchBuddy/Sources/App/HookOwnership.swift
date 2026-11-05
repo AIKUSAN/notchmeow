@@ -35,6 +35,11 @@ enum HookOwnership {
         groups.contains { ($0["hooks"] as? [[String: Any]] ?? []).contains { isOurs($0["command"] as? String ?? "") } }
     }
 
+    /// Hooks in one event's list, counted inside each group, so a group that loses one of its hooks counts as a change.
+    static func hookCount(_ value: Any?) -> Int {
+        (value as? [[String: Any]] ?? []).reduce(0) { $0 + (($1["hooks"] as? [[String: Any]])?.count ?? 1) }
+    }
+
     /// The first shell word: a double-quoted string (with `\"` and `\\` unescaped) or the text up to the first space.
     private static func firstWord(_ s: Substring) -> String? {
         if s.first == "\"" {
