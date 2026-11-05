@@ -19,9 +19,10 @@ struct ClaudeChatSession: Sendable, Equatable {
     private(set) var started = false
     /// Claude Code keeps a session under the folder it ran in, so it can only be resumed from there.
     private(set) var startedIn: String?
-    /// A dropped file has gone into this session (the turn that carried it, or an earlier one): every turn from there on
-    /// runs with no web tool (`ClaudeCodeTurn.webOff`). Cleared only by `reset` (a new chat or another conversation);
-    /// a level change and a fresh session in the same chat keep it.
+    /// A dropped file has gone into this session: the turn that carried it, an earlier one, or a chat reopened from its saved
+    /// record (`markFile`). From there on, at Chat only and Read-only, every turn runs with no web search or web fetch
+    /// (`ClaudeCodeTurn.webOff`); Agent keeps the web behind its approval card. Cleared only by `reset` (a new chat or another
+    /// conversation); a level change and a fresh session in the same chat keep it.
     private(set) var sawFile = false
     var level: ClaudeCodeLevel = .chatOnly
     var model: ClaudeCodeModel = .sonnet
@@ -51,6 +52,9 @@ struct ClaudeChatSession: Sendable, Equatable {
                                   webOff: sawFile)
         return Plan(turn: turn, needsRecap: recap, retired: retired)
     }
+
+    /// A chat reopened from its saved record had a file in it: the session counts it as sent, so its first turn runs with no web either.
+    mutating func markFile() { sawFile = true }
 
     /// Claude Code reported the session: the next turn resumes it.
     mutating func confirmStarted(in folder: String) {

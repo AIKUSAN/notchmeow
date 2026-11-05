@@ -168,7 +168,7 @@ export const Bridge = {
     return callOrThrow<void>("ai_quick", { feature, system, text, attachments, onEvent: channel });
   },
   /** Opens a saved conversation in the chat: its words become the history, and a Claude plan session is told them on its first turn. */
-  aiLoadTurns: (turns: { role: "user" | "assistant"; text: string }[]) => call<void>("ai_load_turns", { turns }),
+  aiLoadTurns: (turns: { role: "user" | "assistant"; text: string; files: boolean }[]) => call<void>("ai_load_turns", { turns }),
   /** What the companion last sent a model, one line per message part (memory only: a file is named, never shown). */
   companionLastSent: async (): Promise<string[]> => (await call<string[]>("companion_last_sent")) ?? [],
   /** Stop: cancels the reply on its way. */

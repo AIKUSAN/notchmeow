@@ -13,7 +13,31 @@ enum ClaudeCodeSessionTests {
         notes()
         quickHold()
         droppedFile()
+        fileInConversation()
         T.finish()
+    }
+
+    /// The web-off rule reads every turn of the chat, not only the newest, and a chat reopened from its saved record keeps it (`markFile`).
+    static func fileInConversation() {
+        T.section("A file on any earlier message turns the web off, and a reopened chat keeps it")
+        let folder = "/support/NotchMeow/claude-chat"
+        var conv = Conversation()
+        conv.attach(PreparedFile(name: "notes.txt", kind: .text, text: "notes"))
+        conv.addUser("read the file")
+        conv.addAssistant("it says hi")
+        conv.addUser("a plain question")
+        // The derivation ClaudeService.reply makes for the newest message: any turn of the chat carries a file.
+        var fresh = ClaudeChatSession(sessionID: "conv-1")
+        let plan = fresh.plan(chatFolder: folder, hasFile: conv.turns.contains { !$0.files.isEmpty }, newID: { "conv-2" })
+        T.check("turn 2, a plain message after a file, runs with no web on a fresh session", plan.turn.webOff, true)
+
+        var reopened = ClaudeChatSession(sessionID: "re-1")
+        _ = reopened.reset(newID: { "re-2" })
+        reopened.markFile()
+        T.check("a reopened chat that had a file keeps the web off on its first turn",
+                reopened.plan(chatFolder: folder, hasFile: false, newID: { "re-3" }).turn.webOff, true)
+        _ = reopened.reset(newID: { "re-4" })
+        T.check("New chat clears the marked file", reopened.plan(chatFolder: folder, hasFile: false, newID: { "re-5" }).turn.webOff, false)
     }
 
     /// Mixed values compared as text.

@@ -238,6 +238,8 @@ final class ClaudeService {
         }
         conversationID = stored.id
         #if !APPSTORE
+        // A restored chat keeps no file text, but its replies may already say what a file held: a chat that had a file keeps the web off.
+        if stored.messages.contains(where: { !$0.files.isEmpty }) { claudeSession.markFile() }
         // The recap a session started afresh is told: the restored chat, until `reply` sets it again when a session starts.
         claudeRecap = ClaudeCodeRecap.text(turns: conversation.turns.map { ($0.role, $0.text) })
         #endif
@@ -367,8 +369,9 @@ final class ClaudeService {
             claudeSession.level = ClaudeQuickHold.level(held: firstSystem != nil || state.claudeQuickHold, chosen: state.claudeLevel)
             claudeSession.model = ClaudeCodeModel(rawValue: primary.model) ?? state.claudeCodeModel
             let chatFolder = ClaudeCodeFolders.chatFolder()
-            // The newest message carries a dropped file: from this turn on, the chat's Claude Code session runs with no web tool.
-            let hasFile = conversation.turns.last.map { !$0.files.isEmpty } ?? false
+            // Any message of the chat carries a dropped file (this one included, `addUser` has put it in): from this turn on, the chat's Claude Code
+            // session runs with no web tool at Chat only and Read-only (ClaudeChatSession.sawFile is the sticky second line).
+            let hasFile = conversation.turns.contains { !$0.files.isEmpty }
             let next = claudeSession.plan(chatFolder: chatFolder, hasFile: hasFile)
             if next.retired != nil { HookServer.shared.cancelChatApprovals() }
             // A session started afresh in the middle of a chat is told what was said before (the new message is last).

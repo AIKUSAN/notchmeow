@@ -60,6 +60,9 @@ const LOADED_TEXT_MAX: usize = 100_000;
 pub struct LoadTurn {
     pub role: String,
     pub text: String,
+    /// The stored message carried a dropped file (its text is never restored): the chat keeps the web off, as it did.
+    #[serde(default)]
+    pub files: bool,
 }
 
 /// The words of a saved conversation, as the chat's history: user and assistant messages with text in them, the last
@@ -70,7 +73,13 @@ pub fn loaded_turns(raw: &[LoadTurn]) -> Vec<Turn> {
         .iter()
         .map(|t| {
             let text: String = t.text.chars().take(LOADED_TEXT_MAX).collect();
-            if t.role == "user" { Turn::user(text, Vec::new()) } else { Turn::assistant(text) }
+            if t.role == "user" {
+                let mut turn = Turn::user(text, Vec::new());
+                turn.carried_file = t.files;
+                turn
+            } else {
+                Turn::assistant(text)
+            }
         })
         .collect()
 }
@@ -157,16 +166,23 @@ pub struct Turn {
     /// sweep has since removed no longer blocks the conversation. `Arc` keeps the per-turn
     /// clone cheap when a 25 MB PDF is in there.
     prepared: Vec<Arc<PreparedFiles>>,
+    /// A reloaded chat's stored message that carried a file: its file is not restored, but the chat still counts it (`carries_file`).
+    carried_file: bool,
 }
 
 impl Turn {
     pub fn user(text: String, files: Vec<FileRef>) -> Self {
-        Turn { role: Role::User, text, files, prepared: Vec::new() }
+        Turn { role: Role::User, text, files, prepared: Vec::new(), carried_file: false }
     }
 
     pub fn assistant(text: String) -> Self {
-        Turn { role: Role::Assistant, text, files: Vec::new(), prepared: Vec::new() }
+        Turn { role: Role::Assistant, text, files: Vec::new(), prepared: Vec::new(), carried_file: false }
     }
+}
+
+/// True when any message of the chat carries a dropped file, not only the newest: a file on an earlier turn keeps the web off for the turns after it.
+pub fn carries_file(turns: &[Turn]) -> bool {
+    turns.iter().any(|t| !t.files.is_empty() || t.carried_file)
 }
 
 #[derive(Default)]
@@ -963,8 +979,9 @@ pub async fn run_turn(
         Choice::Auto(_) => router::local_choice(&input).map(|r| r.model),
     };
 
-    // The newest message carries a dropped file: from this turn on, the chat's Claude Code session runs with no web tool.
-    let has_file = turns.last().is_some_and(|t| !t.files.is_empty());
+    // Any message of the chat carries a dropped file (a reloaded one too): from this turn on, the chat's Claude Code session runs with no web tool at
+    // Chat only and Read-only.
+    let has_file = carries_file(&turns);
     let failure = match target_for(env, &primary, primary_model, has_file).await {
         Ok(mut target) => {
             let outcome = attempt(env, &mut target, &turns, conv, generation, cancel, false, emit).await;
@@ -1543,8 +1560,8 @@ mod tests {
         env.system = Some("COMPANION-TEXT".into());
         let conv = Mutex::new(Conversation::default());
         conv.lock().unwrap().turns = loaded_turns(&[
-            LoadTurn { role: "user".into(), text: "first question".into() },
-            LoadTurn { role: "assistant".into(), text: "first answer".into() },
+            LoadTurn { role: "user".into(), text: "first question".into(), files: false },
+            LoadTurn { role: "assistant".into(), text: "first answer".into(), files: false },
         ]);
         env.claude.lock().unwrap().session.reseed();
         turn(&mut env, &conv, ask("second question")).await;
@@ -1560,15 +1577,76 @@ mod tests {
     }
 
     #[test]
+    fn a_file_on_any_turn_counts_and_a_reloaded_file_turn_keeps_it() {
+        let file = FileRef { name: "a.txt".into(), path: "/x/a.txt".into() };
+        let turns = vec![Turn::user("read it".into(), vec![file]), Turn::assistant("ok".into()), Turn::user("plain".into(), vec![])];
+        assert!(carries_file(&turns), "a file on an earlier turn counts, not only the newest");
+        assert!(!carries_file(&[Turn::user("plain".into(), vec![])]), "a chat with no file does not count one");
+
+        let loaded = loaded_turns(&[
+            LoadTurn { role: "user".into(), text: "read it".into(), files: true },
+            LoadTurn { role: "assistant".into(), text: "ok".into(), files: false },
+            LoadTurn { role: "user".into(), text: "plain".into(), files: false },
+        ]);
+        assert!(carries_file(&loaded), "a reloaded chat whose stored turn carried a file still counts it");
+        let mut chat = claude_chat::Session::with_id("chat-1".into());
+        let plan = chat.plan(&claude_code::Level::ChatOnly, "sonnet", "/chat", Platform::Linux, carries_file(&loaded), || "next".into());
+        assert!(plan.turn.web_off, "a plain turn after a reload that held a file runs with no web");
+    }
+
+    /// A chat reopened from its saved record, whose stored message carried a file: its next plain turn runs with no web. The newest turn is
+    /// the plain one, so a check on the last turn alone would send the web tools.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_reloaded_chat_with_a_file_runs_its_next_plain_turn_with_no_web() {
+        let dir = testkit::TempDir::new("claude-reload-file");
+        let _runs = testkit::claude_runs_shared();
+        let (exe, log) = claude_script(&dir, &transcript("no-tools.jsonl"), "claude");
+        let mut env = claude_env(&dir, &exe);
+        let conv = Mutex::new(Conversation::default());
+        conv.lock().unwrap().turns = loaded_turns(&[
+            LoadTurn { role: "user".into(), text: "read it".into(), files: true },
+            LoadTurn { role: "assistant".into(), text: "ok".into(), files: false },
+        ]);
+        env.claude.lock().unwrap().session.reseed();
+        let next = turn(&mut env, &conv, ask("plain question")).await;
+        assert!(done_text(&next).is_some(), "{next:?}");
+        let calls: Vec<serde_json::Value> = fake_calls(&log).into_iter().filter(|c| c["argv"][0] == "-p").collect();
+        assert_eq!(calls.len(), 1);
+        assert!(tools_of(&calls[0]).is_empty(), "a plain turn of a chat that held a file has no web tools: {calls:?}");
+    }
+
+    /// The control for the test above: the same reload with no file keeps Chat only's web tools.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_reloaded_chat_with_no_file_keeps_the_web_tools() {
+        let dir = testkit::TempDir::new("claude-reload-plain");
+        let _runs = testkit::claude_runs_shared();
+        let (exe, log) = claude_script(&dir, &transcript("no-tools.jsonl"), "claude");
+        let mut env = claude_env(&dir, &exe);
+        let conv = Mutex::new(Conversation::default());
+        conv.lock().unwrap().turns = loaded_turns(&[
+            LoadTurn { role: "user".into(), text: "read it".into(), files: false },
+            LoadTurn { role: "assistant".into(), text: "ok".into(), files: false },
+        ]);
+        env.claude.lock().unwrap().session.reseed();
+        let next = turn(&mut env, &conv, ask("plain question")).await;
+        assert!(done_text(&next).is_some(), "{next:?}");
+        let calls: Vec<serde_json::Value> = fake_calls(&log).into_iter().filter(|c| c["argv"][0] == "-p").collect();
+        assert_eq!(calls.len(), 1);
+        assert!(!tools_of(&calls[0]).is_empty(), "a chat with no file keeps Chat only's tools: {calls:?}");
+    }
+
+    #[test]
     fn loaded_turns_keeps_two_roles_and_cuts() {
-        let mut raw = vec![LoadTurn { role: "system".into(), text: "no".into() }, LoadTurn { role: "user".into(), text: "".into() }];
-        raw.push(LoadTurn { role: "user".into(), text: "é".repeat(100_001) });
-        raw.push(LoadTurn { role: "assistant".into(), text: "kept".into() });
+        let mut raw = vec![LoadTurn { role: "system".into(), text: "no".into(), files: false }, LoadTurn { role: "user".into(), text: "".into(), files: false }];
+        raw.push(LoadTurn { role: "user".into(), text: "é".repeat(100_001), files: false });
+        raw.push(LoadTurn { role: "assistant".into(), text: "kept".into(), files: false });
         let kept = loaded_turns(&raw);
         assert_eq!(kept.iter().map(|t| t.role).collect::<Vec<_>>(), [Role::User, Role::Assistant]);
         assert_eq!(kept[0].text.chars().count(), 100_000, "a long message is cut to 100,000 characters");
         assert_eq!(kept[1].text, "kept");
-        let many: Vec<LoadTurn> = (0..1_500).map(|i| LoadTurn { role: "user".into(), text: format!("m{i}") }).collect();
+        let many: Vec<LoadTurn> = (0..1_500).map(|i| LoadTurn { role: "user".into(), text: format!("m{i}"), files: false }).collect();
         let last = loaded_turns(&many);
         assert_eq!((last.len(), last[0].text.as_str(), last[999].text.as_str()), (1_000, "m500", "m1499"), "the last 1,000 turns");
     }
