@@ -211,22 +211,6 @@ struct MusicFollow: Equatable, Sendable {
         """
     }
 
-    // The words.
-
-    static func statusLine(shown: MusicApp?, playing: Bool, title: String?, denied: MusicApp?) -> String {
-        if let denied { return "\(denied.label): automation not allowed" }
-        guard let shown else { return "Not playing" }
-        guard playing else { return "\(shown.label) · Paused" }
-        let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown"
-        return "\(shown.label) · Playing · \(name)"
-    }
-
-    static func secondLine(artist: String?, app: MusicApp?) -> String? {
-        let name = artist.flatMap { $0.isEmpty ? nil : $0 }
-        if let name, let app { return "\(name) · \(app.label)" }
-        return name ?? app?.label
-    }
-
     /// A refusal shows only for the app it concerns: the shown one, or with nothing shown the last refusal.
     static func deniedToShow(denied: Set<MusicApp>, shown: MusicApp?, lastDenied: MusicApp?) -> MusicApp? {
         if let shown { return denied.contains(shown) ? shown : nil }

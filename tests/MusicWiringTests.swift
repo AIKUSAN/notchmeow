@@ -109,17 +109,32 @@ enum MusicWiringTests {
         CT.checkTrue("a notification brings no address and no control: receive reads the card at most", !receiveBody.contains("artworkURL") && !receiveBody.contains("MusicCardScripts.script(") && !receiveBody.contains("control("))
         CT.check("the generation is still bumped by the integrations sink only", count("generation += 1", in: c), 1)
 
-        CT.section("the view: words and the marker only")
+        CT.section("the view: the card's three faces, fed from the controller, and the marker")
+        let views = source("MusicCardViews.swift")
+        CT.checkTrue("MusicCardViews.swift is GitHub-only", views.hasPrefix("#if !APPSTORE") && views.hasSuffix("#endif\n"))
         let viewNeedles = [
             "MusicCardView()\n                .accessibilityIdentifier(MusicController.marker)",
-            "MusicFollow.statusLine(",
-            "MusicFollow.secondLine(artist: controller.artist, app: controller.shownApp)",
-            "Text(controller.deniedLabel)",
-            "Text(\"Allow NotchMeow to control \\(controller.deniedLabel)\")",
-            "Button(\"Open \\(MusicController.shared.openLabel)\")",
+            "MusicCardContent(model: model(onScreen: onScreen), actions: actions)",
+            ".onChange(of: onScreen) { _, now in MusicController.shared.cardShown(now) }",
+            ".onDisappear { MusicController.shared.cardShown(false) }",
+            "MusicCardRules.face(denied: controller.deniedApp, shown: controller.shownApp, lastShown: controller.lastShown)",
+            "return task.id == \"integration_music\"",
         ]
-        CT.check("the card and the status line read the rules", viewNeedles.filter { !v.contains($0) }, [])
-        CT.checkTrue("the old Apple Music words are gone from the view", !v.contains("Text(\"Apple Music\")") && !v.contains("\"Automation not allowed\""))
+        CT.check("the island feeds the card from the controller", viewNeedles.filter { !v.contains($0) }, [])
+        let faceNeedles = [
+            "Text(\"Allow NotchMeow to control \\(app.label)\")", "Button(\"Open Settings…\", action: actions.openSettings)", "Text(\"Not playing\")",
+            "Button(\"Open \\(app.label)\", action: actions.open)", "MusicArtworkView(cover: model.cover, accent: accent)", "Color(hex: app.accentHex)",
+            "TimelineView(.animation(minimumInterval: 0.5, paused: !model.playing || !model.onScreen || model.clock == nil))",
+            "ViewThatFits(in: .horizontal)",
+        ]
+        CT.check("the card's faces, its clock and its narrow row", faceNeedles.filter { !views.contains($0) }, [])
+        CT.checkTrue("the old words are gone", !v.contains("MusicFollow.statusLine(") && !v.contains("MusicFollow.secondLine(") && !v.contains("openLabel") && !v.contains("deniedLabel")
+                     && !c.contains("openLabel") && !c.contains("deniedLabel") && !r.contains("func statusLine(") && !r.contains("func secondLine(")
+                     && !v.contains("Text(\"Apple Music\")") && !v.contains("\"Automation not allowed\""))
+        CT.checkTrue("the pill is as it was", v.contains("MusicControlButton(icon: isPlaying ? \"pause.fill\" : \"play.fill\", color: task.color) {")
+                     && v.contains("private var showControls: Bool { isHovered && MusicController.shared.trackTitle != nil }"))
+        let viewBanned = ["appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "DispatchSource", "Task.sleep", "UserDefaults", "URLSession"]
+        CT.check("the card's views log, store and fetch nothing, and keep no time of their own", viewBanned.filter { views.contains($0) }, [])
 
         CT.section("the catalog: the idle name is Music, the pill is still githubOnly and still the same red")
         let lines = catalog.components(separatedBy: "\n")

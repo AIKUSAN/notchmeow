@@ -74,14 +74,6 @@ enum MusicFollowTests {
             CT.checkTrue("\(app.label): state, name, artist, album", r.contains("set ps to player state as string") && r.contains("return {ps, n, ar, al}") && r.hasSuffix("end tell"))
         }
 
-        CT.section("the words")
-        CT.check("playing", MusicFollow.statusLine(shown: .spotify, playing: true, title: "S", denied: nil), "Spotify · Playing · S")
-        CT.check("playing, no title", MusicFollow.statusLine(shown: .appleMusic, playing: true, title: nil, denied: nil), "Apple Music · Playing · Unknown")
-        CT.check("paused", MusicFollow.statusLine(shown: .spotify, playing: false, title: "S", denied: nil), "Spotify · Paused")
-        CT.check("nothing", MusicFollow.statusLine(shown: nil, playing: false, title: nil, denied: nil), "Not playing")
-        CT.check("a refusal wins", MusicFollow.statusLine(shown: .spotify, playing: true, title: "S", denied: .spotify), "Spotify: automation not allowed")
-        CT.check("second line", [MusicFollow.secondLine(artist: "Sam", app: .spotify), MusicFollow.secondLine(artist: nil, app: .appleMusic), MusicFollow.secondLine(artist: "Sam", app: nil), MusicFollow.secondLine(artist: nil, app: nil)], ["Sam · Spotify", "Apple Music", "Sam", nil])
-
         CT.section("a refusal shows only for the app it concerns")
         CT.check("the shown app refused", MusicFollow.deniedToShow(denied: [.spotify], shown: .spotify, lastDenied: .spotify), .spotify)
         CT.check("the other app refused: nothing", MusicFollow.deniedToShow(denied: [.spotify], shown: .appleMusic, lastDenied: .spotify), nil)

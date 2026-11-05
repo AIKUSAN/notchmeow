@@ -50,11 +50,6 @@ final class MusicController: ObservableObject {
     private var coverLoading: String?
     private var volumeSentAt: Date?
 
-    /// The Open button's app: Spotify while Spotify is shown, else Music.
-    var openLabel: String { MusicFollow.openApp(shown: shownApp, lastShown: lastShown) == .spotify ? "Spotify" : "Music" }
-    /// The refused app's name for the card (the card is only shown while something is refused).
-    var deniedLabel: String { deniedApp == .spotify ? "Spotify" : "Music" }
-
     private var isPillActive: Bool {
         AppState.shared.activeIntegrations.contains("integration_music")
     }
