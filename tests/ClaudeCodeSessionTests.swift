@@ -12,6 +12,7 @@ enum ClaudeCodeSessionTests {
         signInWords()
         notes()
         quickHold()
+        droppedFile()
         T.finish()
     }
 
@@ -32,18 +33,51 @@ enum ClaudeCodeSessionTests {
         let chatFolder = "/support/NotchMeow/claude-chat"
         var chat = ClaudeChatSession(sessionID: next())
         chat.level = .noTools
-        _ = chat.plan(chatFolder: chatFolder, newID: next)
+        _ = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         chat.confirmStarted(in: chatFolder)
         chat.level = .chatOnly
-        let toChatOnly = chat.plan(chatFolder: chatFolder, newID: next)
+        let toChatOnly = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         T.check("a session started at no tools, planned at Chat only, resumes: same id, no recap",
                 said(toChatOnly.turn.sessionID, toChatOnly.turn.resume, toChatOnly.needsRecap), said("hold-1", true, false))
 
         var moved = chat
         moved.level = .readOnly(folder: folder)
-        let toReadOnly = moved.plan(chatFolder: chatFolder, newID: next)
+        let toReadOnly = moved.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         T.check("a session started at no tools, planned at Read-only, starts afresh with a recap",
                 said(toReadOnly.turn.sessionID, toReadOnly.needsRecap, toReadOnly.retired ?? "-"), said("hold-2", true, "hold-1"))
+    }
+
+    // MARK: - A dropped file turns the web off
+
+    static func droppedFile() {
+        T.section("A dropped file turns the web off for the session")
+        var ids = ["file-1", "file-2", "file-3", "file-4", "file-5"].makeIterator()
+        func next() -> String { ids.next()! }
+        let chatFolder = "/support/NotchMeow/claude-chat"
+        var chat = ClaudeChatSession(sessionID: next())
+        let first = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
+        T.check("a turn with no file keeps the web", first.turn.webOff, false)
+        chat.confirmStarted(in: chatFolder)
+        let withFile = chat.plan(chatFolder: chatFolder, hasFile: true, newID: next)
+        T.check("the turn that carries a file runs with no web", withFile.turn.webOff, true)
+        T.check("and it resumes the session", withFile.turn.resume, true)
+        let later = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
+        T.check("every later turn of the session runs with no web too", later.turn.webOff, true)
+
+        chat.level = .readOnly(folder: "/Users/zoe/p")
+        let moved = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
+        T.check("a level change that moves the folder keeps it: a new session, still no web", said(moved.turn.webOff, moved.needsRecap), said(true, true))
+
+        let retired = chat.restartAfterRefusal(newID: next)
+        T.check("a refused run's fresh session in the same chat retires its id", retired, moved.turn.sessionID)
+        chat.level = .chatOnly
+        let afterRefusal = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
+        T.check("and keeps the web off", afterRefusal.turn.webOff, true)
+
+        var fresh = chat
+        _ = fresh.reset(newID: next)
+        let newChat = fresh.plan(chatFolder: chatFolder, hasFile: false, newID: next)
+        T.check("New chat clears it: the web is back for a chat with no file", newChat.turn.webOff, false)
     }
 
     // MARK: - A chat's session
@@ -55,30 +89,30 @@ enum ClaudeCodeSessionTests {
         var chat = ClaudeChatSession(sessionID: next())
         let chatFolder = "/support/NotchMeow/claude-chat"
 
-        let first = chat.plan(chatFolder: chatFolder, newID: next)
+        let first = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         T.check("a new chat starts at Chat only, on a fresh session", said(first.turn.level == .chatOnly, first.turn.resume, first.needsRecap), said(true, false, false))
         T.check("with the id NotchMeow chose", first.turn.sessionID, "id-1")
 
         var again = chat
-        T.check("a turn that never reached init is planned the same way", again.plan(chatFolder: chatFolder, newID: next).turn.resume, false)
+        T.check("a turn that never reached init is planned the same way", again.plan(chatFolder: chatFolder, hasFile: false, newID: next).turn.resume, false)
 
         chat.confirmStarted(in: chatFolder)
-        T.check("after init the next turn resumes", chat.plan(chatFolder: chatFolder, newID: next).turn.resume, true)
+        T.check("after init the next turn resumes", chat.plan(chatFolder: chatFolder, hasFile: false, newID: next).turn.resume, true)
 
         chat.level = .readOnly(folder: "/Users/zoe/Projects/notchmeow")
-        let moved = chat.plan(chatFolder: chatFolder, newID: next)
+        let moved = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         T.check("a level change that moves the working folder starts a new session", said(moved.turn.sessionID, moved.turn.resume, moved.needsRecap), said("id-2", false, true))
         T.check("and retires the old one", moved.retired, "id-1")
         chat.confirmStarted(in: "/Users/zoe/Projects/notchmeow")
 
         chat.level = .agent(folder: "/Users/zoe/Projects/notchmeow")
-        let kept = chat.plan(chatFolder: chatFolder, newID: next)
+        let kept = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         T.check("Read-only to Agent in the same folder resumes the session, with the new flags",
                 said(kept.turn.sessionID, kept.turn.resume, kept.needsRecap, kept.retired == nil), said("id-2", true, false, true))
         T.check("and the level is the new one", kept.turn.level, .agent(folder: "/Users/zoe/Projects/notchmeow"))
 
         chat.level = .chatOnly
-        let back = chat.plan(chatFolder: chatFolder, newID: next)
+        let back = chat.plan(chatFolder: chatFolder, hasFile: false, newID: next)
         T.check("Agent back to Chat only moves it again: a new session and a recap", said(back.turn.sessionID, back.needsRecap, back.retired ?? "-"), said("id-3", true, "id-2"))
 
         var reset = chat

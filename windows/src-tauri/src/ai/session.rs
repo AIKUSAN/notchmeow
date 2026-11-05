@@ -406,9 +406,9 @@ fn problem(kind: ProblemKind, message: String, action: Option<Action>) -> AiEven
 
 /// The endpoint and model for a provider. Cloud needs its key; a local server is
 /// looked for again when the last discovery didn't see it running.
-async fn target_for(env: &mut Env, provider: &str, model: Option<String>) -> Result<Target, TargetError> {
+async fn target_for(env: &mut Env, provider: &str, model: Option<String>, has_file: bool) -> Result<Target, TargetError> {
     if provider == "claudeCode" {
-        return Ok(claude_target(env, model));
+        return Ok(claude_target(env, model, has_file));
     }
     if catalog::is_cloud(provider) {
         let def = catalog::get(provider).unwrap();
@@ -496,7 +496,7 @@ async fn target_for(env: &mut Env, provider: &str, model: Option<String>) -> Res
 }
 
 /// Claude Code: the chat's session plans the turn (resume it, or start a new one when the level moved the folder).
-fn claude_target(env: &Env, model: Option<String>) -> Target {
+fn claude_target(env: &Env, model: Option<String>, has_file: bool) -> Target {
     let alias = model.filter(|m| claude_code::MODELS.contains(&m.as_str())).unwrap_or_else(|| env.settings.claude_code_model.clone());
     let (plan, executable, chat_folder) = {
         let mut chat = env.claude.lock().unwrap();
@@ -504,7 +504,7 @@ fn claude_target(env: &Env, model: Option<String>) -> Target {
         // A quick hold plans no tools whatever level the chat is at; a pick in the picker ends it.
         let level = if chat.quick_hold { claude_code::Level::NoTools } else { chat.level.clone() };
         let executable = chat.status.executable.clone().unwrap_or_default();
-        (chat.session.plan(&level, &alias, &chat_folder, Platform::current(), claude_chat::new_id), executable, chat_folder)
+        (chat.session.plan(&level, &alias, &chat_folder, Platform::current(), has_file, claude_chat::new_id), executable, chat_folder)
     };
     let label = format!("{}{}", alias[..1].to_uppercase(), &alias[1..]);
     let run = Run {
@@ -963,7 +963,9 @@ pub async fn run_turn(
         Choice::Auto(_) => router::local_choice(&input).map(|r| r.model),
     };
 
-    let failure = match target_for(env, &primary, primary_model).await {
+    // The newest message carries a dropped file: from this turn on, the chat's Claude Code session runs with no web tool.
+    let has_file = turns.last().is_some_and(|t| !t.files.is_empty());
+    let failure = match target_for(env, &primary, primary_model, has_file).await {
         Ok(mut target) => {
             let outcome = attempt(env, &mut target, &turns, conv, generation, cancel, false, emit).await;
             match settle(env, conv, generation, pushed, &target, outcome, emit) {
@@ -1004,7 +1006,7 @@ pub async fn run_turn(
         return;
     };
     log::line(format!("ai fallback from={primary} to={}", local.provider));
-    let fallback = match target_for(env, &local.provider, Some(local.model.clone())).await {
+    let fallback = match target_for(env, &local.provider, Some(local.model.clone()), has_file).await {
         Ok(t) => t,
         Err(TargetError::Event(event)) => {
             undo_user(conv, generation, pushed);
@@ -1255,7 +1257,7 @@ mod tests {
         assert_eq!(steps.last().map(String::as_str), Some("toolu_01B:Failed"));
         assert_eq!(done_text(&events).as_deref(), Some("I'll read the README.\n\nIt says it is a tiny demo."));
         assert_eq!(conv.lock().unwrap().turns.len(), 2);
-        let again = env.claude.lock().unwrap().session.plan(&claude_code::Level::ChatOnly, "sonnet", &dir.path().join("chat").to_string_lossy(), Platform::Linux, || "x".into());
+        let again = env.claude.lock().unwrap().session.plan(&claude_code::Level::ChatOnly, "sonnet", &dir.path().join("chat").to_string_lossy(), Platform::Linux, false, || "x".into());
         assert!(again.turn.resume, "Claude Code made the session: the next turn resumes it");
         assert_eq!(fake_calls(&log).iter().filter(|c| c["argv"][0] == "-p").count(), 1);
     }
@@ -1462,7 +1464,7 @@ mod tests {
         let mut chat = env.claude.lock().unwrap();
         assert!(chat.quick_hold, "Try again stays at no tools");
         assert_ne!(chat.session.id(), first, "the refused session is not planned again");
-        let again = chat.session.plan(&claude_code::Level::NoTools, "sonnet", "/chat", Platform::Linux, claude_chat::new_id);
+        let again = chat.session.plan(&claude_code::Level::NoTools, "sonnet", "/chat", Platform::Linux, false, claude_chat::new_id);
         assert!(!again.turn.resume && again.needs_recap, "{again:?}");
     }
 

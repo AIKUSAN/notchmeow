@@ -367,7 +367,9 @@ final class ClaudeService {
             claudeSession.level = ClaudeQuickHold.level(held: firstSystem != nil || state.claudeQuickHold, chosen: state.claudeLevel)
             claudeSession.model = ClaudeCodeModel(rawValue: primary.model) ?? state.claudeCodeModel
             let chatFolder = ClaudeCodeFolders.chatFolder()
-            let next = claudeSession.plan(chatFolder: chatFolder)
+            // The newest message carries a dropped file: from this turn on, the chat's Claude Code session runs with no web tool.
+            let hasFile = conversation.turns.last.map { !$0.files.isEmpty } ?? false
+            let next = claudeSession.plan(chatFolder: chatFolder, hasFile: hasFile)
             if next.retired != nil { HookServer.shared.cancelChatApprovals() }
             // A session started afresh in the middle of a chat is told what was said before (the new message is last).
             // `plan` says so once; the recap is kept until the session is confirmed, so a failed first turn and
@@ -540,7 +542,7 @@ final class ClaudeService {
             if result.error?.code == ClaudeCodeError.toolsPresent {
                 HookServer.shared.cancelChatApprovals()
                 if quickClaudeSessions.count >= Self.quickSessionsMax { quickClaudeSessions.removeAll() }
-                quickClaudeSessions.insert(claudeSession.reset())
+                quickClaudeSessions.insert(claudeSession.restartAfterRefusal())
                 claudeRecap = ClaudeCodeRecap.text(turns: conversation.turns.map { ($0.role, $0.text) })
             }
             #endif
@@ -659,7 +661,7 @@ final class ClaudeService {
             // The quick turn runs with no tools, because its text is untrusted (a selection, a clipboard or a screenshot).
             session.level = .noTools
             session.model = ClaudeCodeModel(rawValue: primary.model) ?? state.claudeCodeModel
-            let turn = session.plan(chatFolder: ClaudeCodeFolders.chatFolder()).turn
+            let turn = session.plan(chatFolder: ClaudeCodeFolders.chatFolder(), hasFile: false).turn
             factory.claude = ClaudeCodeSetup(executable: state.claudeCodeStatus.executable ?? "", turn: turn, preamble: request.system)
             if quickClaudeSessions.count >= Self.quickSessionsMax { quickClaudeSessions.removeAll() }
             quickClaudeSessions.insert(session.sessionID)

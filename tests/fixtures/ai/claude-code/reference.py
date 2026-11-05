@@ -41,21 +41,35 @@ BASE = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
         "--include-partial-messages"]
 READ_TOOLS = "Read,Grep,Glob,WebSearch,WebFetch"
 CHAT_TOOLS = "WebSearch,WebFetch"
+# A turn with `webOff` (a dropped file is in the session, E3 U2/F2): no web tool, in Chat only and Read-only.
+READ_TOOLS_NO_WEB = "Read,Grep,Glob"
+NO_WEB_DENY = "WebSearch,WebFetch,mcp__*"
 # The no-tools level (quick actions): an empty --tools list, nothing allowed, every MCP server blocked.
 NONE_ARGS = ["--safe-mode", "--tools", "", "--disallowedTools", "WebSearch,WebFetch,mcp__*", "--permission-mode",
              "dontAsk"]
 # The tools `init` must report for a level that checks them. Other levels are not in this table and never check.
-INIT_TOOLS = {"none": []}
 REFUSED_ERROR = {"kind": "bad_request", "code": "nm_tools_present", "resetsAt": None}
 
 
-def build_args(platform, level, model, resume, session_id):
+def init_tools(level, web_off=False):
+    """The tools `init` must report for a level that checks them: No tools, and Chat only with a dropped file, report none.
+    None: no check (the other levels)."""
+    if level == "none" or (level == "chat" and web_off):
+        return []
+    return None
+
+
+def build_args(platform, level, model, resume, session_id, web_off=False):
     args = BASE + (["--resume", session_id] if resume else ["--session-id", session_id]) + ["--model", model]
-    if level == "none":
+    if level == "none" or (level == "chat" and web_off):
         return args + NONE_ARGS
     if level == "chat":
         return args + ["--safe-mode", "--tools", CHAT_TOOLS, "--allowedTools", CHAT_TOOLS,
                        "--disallowedTools", "mcp__*", "--permission-mode", "dontAsk"]
+    if level == "read" and web_off:
+        return args + ["--safe-mode", "--tools", READ_TOOLS_NO_WEB, "--allowedTools", READ_TOOLS_NO_WEB,
+                       "--disallowedTools", NO_WEB_DENY, "--permission-mode", "dontAsk",
+                       "--settings", '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}']
     if level == "read":
         return args + ["--safe-mode", "--tools", READ_TOOLS, "--allowedTools", READ_TOOLS,
                        "--permission-mode", "dontAsk",
@@ -71,7 +85,8 @@ def check_args():
     data = load("expected-args.json")
     check("models", data["models"], ["sonnet", "opus", "haiku"])
     for c in data["cases"]:
-        check(c["name"], build_args(c["platform"], c["level"], c["model"], c["resume"], c["sessionId"]), c["argv"])
+        check(c["name"], build_args(c["platform"], c["level"], c["model"], c["resume"], c["sessionId"],
+                                    c.get("webOff", False)), c["argv"])
         check(c["name"] + " (the folder is not in the arguments)",
               any(c.get("folder", "\0") in a for a in c["argv"]), False)
 
@@ -131,11 +146,11 @@ def refused(engine):
     return {"engine": engine, "text": "", "steps": [], "finish": None, "error": dict(REFUSED_ERROR)}
 
 
-def parse(lines, exit_code, stderr, platform="mac", level="chat"):
+def parse(lines, exit_code, stderr, platform="mac", level="chat", web_off=False):
     engine, text, steps, order = None, "", {}, []
     needs_break = False
     result, assistant_error, rejected, retried = None, None, None, False
-    expect_tools = INIT_TOOLS.get(level)
+    expect_tools = init_tools(level, web_off)
     checking = expect_tools is not None
     vetted = False
     for line in lines:

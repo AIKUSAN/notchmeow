@@ -100,7 +100,7 @@ struct ClaudeCodeProvider: ModelProvider {
         }
         defer { watchdog.cancel() }
 
-        var parser = ClaudeStreamParser(initTools: ClaudeCodeCommand.initTools(turn.level))
+        var parser = ClaudeStreamParser(initTools: ClaudeCodeCommand.initTools(turn.level, webOff: turn.webOff))
         var splitter = SSELineSplitter()
         func feed(_ line: String) {
             let chunks = parser.consume(line: line)

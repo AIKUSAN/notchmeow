@@ -136,7 +136,7 @@ enum ClaudeCodeWiringTests {
         let failed = body(of: "finish", in: service)
         let refusal = failed.range(of: "result.error?.code == ClaudeCodeError.toolsPresent")
         T.checkTrue("a run refused for its tools retires the chat's session (its id stays routed to the chat) and keeps a recap for the fresh one",
-                    refusal != nil && failed[refusal!.upperBound...].prefix(600).contains("quickClaudeSessions.insert(claudeSession.reset())")
+                    refusal != nil && failed[refusal!.upperBound...].prefix(600).contains("quickClaudeSessions.insert(claudeSession.restartAfterRefusal())")
                         && failed[refusal!.upperBound...].prefix(600).contains("claudeRecap = ClaudeCodeRecap.text(")
                         && failed[refusal!.upperBound...].prefix(600).contains("cancelChatApprovals()"))
         T.checkTrue("only the chat's current session, and the quick actions in flight (F3a-mac Task 8), are live", service.contains("var liveClaudeSessions: Set<String> { quickClaudeSessions.union([claudeSession.sessionID]) }"))

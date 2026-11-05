@@ -42,6 +42,14 @@ pub fn init_tools(level: &Level) -> Option<&'static [&'static str]> {
     }
 }
 
+/// `init_tools` for a turn: Chat only with a dropped file (`web_off`) checks like No tools does.
+pub fn init_tools_for(turn: &Turn) -> Option<&'static [&'static str]> {
+    match turn.level {
+        Level::ChatOnly if turn.web_off => Some(&[]),
+        _ => init_tools(&turn.level),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
     Mac,
@@ -100,6 +108,8 @@ pub struct Turn {
     /// False on a chat's first turn (`--session-id`), true on the later ones (`--resume`).
     pub resume: bool,
     pub platform: Platform,
+    /// A dropped file is in the session: no web tool for this run (Chat only and Read-only; Agent and No tools are unchanged).
+    pub web_off: bool,
 }
 
 const BASE: [&str; 7] =
@@ -107,7 +117,15 @@ const BASE: [&str; 7] =
 const CHAT_TOOLS: &str = "WebSearch,WebFetch";
 const NONE_DENY: &str = "WebSearch,WebFetch,mcp__*";
 const READ_TOOLS: &str = "Read,Grep,Glob,WebSearch,WebFetch";
+const READ_TOOLS_NO_WEB: &str = "Read,Grep,Glob";
 const READ_SETTINGS: &str = r#"{"permissions":{"blockReadsOutsideWorkingDirectories":true}}"#;
+/// No tools: an empty --tools list, nothing allowed, every MCP server blocked.
+const NO_TOOLS_ARGS: &[&str] = &["--safe-mode", "--tools", "", "--disallowedTools", NONE_DENY, "--permission-mode", "dontAsk"];
+/// Read-only with a dropped file: the same folder and settings, the web blocked.
+const READ_NO_WEB_ARGS: &[&str] = &[
+    "--safe-mode", "--tools", READ_TOOLS_NO_WEB, "--allowedTools", READ_TOOLS_NO_WEB, "--disallowedTools", NONE_DENY,
+    "--permission-mode", "dontAsk", "--settings", READ_SETTINGS,
+];
 const SANDBOX_SETTINGS: &str = r#"{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false}}"#;
 
 /// The arguments after the program name. Every quoted value of the spec is one element: there is no shell. The folder is
@@ -121,12 +139,13 @@ pub fn arguments(turn: &Turn) -> Vec<String> {
         turn.model.clone(),
     ]);
     let more: &[&str] = match &turn.level {
+        Level::ChatOnly if turn.web_off => NO_TOOLS_ARGS,
         Level::ChatOnly => &[
             "--safe-mode", "--tools", CHAT_TOOLS, "--allowedTools", CHAT_TOOLS, "--disallowedTools", "mcp__*",
             "--permission-mode", "dontAsk",
         ],
-        // No tools: an empty --tools list, nothing allowed, every MCP server blocked.
-        Level::NoTools => &["--safe-mode", "--tools", "", "--disallowedTools", NONE_DENY, "--permission-mode", "dontAsk"],
+        Level::NoTools => NO_TOOLS_ARGS,
+        Level::ReadOnly(_) if turn.web_off => READ_NO_WEB_ARGS,
         Level::ReadOnly(_) => &[
             "--safe-mode", "--tools", READ_TOOLS, "--allowedTools", READ_TOOLS, "--permission-mode", "dontAsk",
             "--settings", READ_SETTINGS,
@@ -515,6 +534,7 @@ mod tests {
                 session_id: c["sessionId"].as_str().unwrap().to_string(),
                 resume: c["resume"].as_bool().unwrap(),
                 platform: platform(c["platform"].as_str().unwrap()),
+                web_off: c["webOff"].as_bool().unwrap_or(false),
             };
             let argv = arguments(&turn);
             let want: Vec<String> = c["argv"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect();
@@ -712,6 +732,17 @@ mod tests {
         assert_eq!(init_tools(&Level::ChatOnly), None);
         assert_eq!(init_tools(&Level::ReadOnly("/x".into())), None);
         assert_eq!(init_tools(&Level::Agent("/x".into())), None);
+    }
+
+    #[test]
+    fn a_chat_with_a_dropped_file_checks_its_init_like_no_tools() {
+        let turn = |level: Level, web_off: bool| Turn {
+            level, model: "sonnet".into(), session_id: "s".into(), resume: false, platform: Platform::Linux, web_off,
+        };
+        assert_eq!(init_tools_for(&turn(Level::ChatOnly, true)), Some(&[] as &[&str]));
+        assert_eq!(init_tools_for(&turn(Level::ChatOnly, false)), None);
+        assert_eq!(init_tools_for(&turn(Level::ReadOnly("/x".into()), true)), None);
+        assert_eq!(init_tools_for(&turn(Level::NoTools, false)), Some(&[] as &[&str]));
     }
 
     /// The Mac's `noToolsCheck` lines and verdicts, so the two ports keep one rule.

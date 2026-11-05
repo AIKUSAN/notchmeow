@@ -19,6 +19,10 @@ struct ClaudeChatSession: Sendable, Equatable {
     private(set) var started = false
     /// Claude Code keeps a session under the folder it ran in, so it can only be resumed from there.
     private(set) var startedIn: String?
+    /// A dropped file has gone into this session (the turn that carried it, or an earlier one): every turn from there on
+    /// runs with no web tool (`ClaudeCodeTurn.webOff`). Cleared only by `reset` (a new chat or another conversation);
+    /// a level change and a fresh session in the same chat keep it.
+    private(set) var sawFile = false
     var level: ClaudeCodeLevel = .chatOnly
     var model: ClaudeCodeModel = .sonnet
 
@@ -30,8 +34,9 @@ struct ClaudeChatSession: Sendable, Equatable {
     /// One that moves it (Agent in a project, then Chat only) starts a new session, to be seeded with a recap, and
     /// retires the old id: Claude Code could not find the old session from the new folder, and a late approval
     /// request from it must be refused.
-    mutating func plan(chatFolder: String, platform: ClaudeCodePlatform = .current,
+    mutating func plan(chatFolder: String, platform: ClaudeCodePlatform = .current, hasFile: Bool,
                        newID: () -> String = Self.newID) -> Plan {
+        sawFile = sawFile || hasFile
         let folder = level.folder ?? chatFolder
         var retired: String?
         var recap = false
@@ -42,7 +47,8 @@ struct ClaudeChatSession: Sendable, Equatable {
             startedIn = nil
             recap = true
         }
-        let turn = ClaudeCodeTurn(level: level, model: model, sessionID: sessionID, resume: started, platform: platform)
+        let turn = ClaudeCodeTurn(level: level, model: model, sessionID: sessionID, resume: started, platform: platform,
+                                  webOff: sawFile)
         return Plan(turn: turn, needsRecap: recap, retired: retired)
     }
 
@@ -52,10 +58,19 @@ struct ClaudeChatSession: Sendable, Equatable {
         startedIn = folder
     }
 
-    /// A new conversation: the old id is returned so it can be retired, and nothing of it is kept.
+    /// A new conversation: the old id is returned so it can be retired, and nothing of it is kept, the file flag included.
     mutating func reset(newID: () -> String = Self.newID) -> String {
         let old = sessionID
         self = ClaudeChatSession(sessionID: newID())
+        return old
+    }
+
+    /// A run refused for its tools (`nm_tools_present`) is retried in a fresh session in the same chat: the old id is returned,
+    /// and the file flag stays (the chat's context still holds the file).
+    mutating func restartAfterRefusal(newID: () -> String = Self.newID) -> String {
+        let kept = sawFile
+        let old = reset(newID: newID)
+        sawFile = kept
         return old
     }
 }

@@ -27,6 +27,9 @@ pub struct Session {
     /// This session was made in the middle of a chat and has not started yet: every turn that plans it carries the recap,
     /// so a first turn that fails before Claude Code reports the session (and "Try again") is told the chat again.
     needs_recap: bool,
+    /// A dropped file has gone into this session: every turn from there on runs with no web tool (`Turn::web_off`). Only
+    /// `reset` (a new chat or another conversation) clears it; a level change and a refused run's fresh session keep it.
+    saw_file: bool,
 }
 
 /// Where Chat only runs happen: a folder NotchMeow owns and keeps empty (`%APPDATA%\NotchMeow\claude-chat` on Windows).
@@ -68,7 +71,7 @@ impl Default for Session {
 
 impl Session {
     pub fn with_id(session_id: String) -> Self {
-        Session { session_id, started: false, started_in: None, needs_recap: false }
+        Session { session_id, started: false, started_in: None, needs_recap: false, saw_file: false }
     }
 
     pub fn id(&self) -> &str {
@@ -79,7 +82,8 @@ impl Session {
     /// moves it (Agent in a project, then Chat only) starts a new session, to be seeded with a recap, and retires the old
     /// id: Claude Code could not find the old session from the new folder, and a late approval request from it must be
     /// refused.
-    pub fn plan(&mut self, level: &Level, model: &str, chat_folder: &str, platform: Platform, new_id: impl FnOnce() -> String) -> Plan {
+    pub fn plan(&mut self, level: &Level, model: &str, chat_folder: &str, platform: Platform, has_file: bool, new_id: impl FnOnce() -> String) -> Plan {
+        self.saw_file |= has_file;
         let folder = level.folder().unwrap_or(chat_folder).to_string();
         let mut retired = None;
         if self.started && self.started_in.as_deref() != Some(folder.as_str()) {
@@ -88,7 +92,10 @@ impl Session {
             self.started_in = None;
             self.needs_recap = true;
         }
-        let turn = Turn { level: level.clone(), model: model.to_string(), session_id: self.session_id.clone(), resume: self.started, platform };
+        let turn = Turn {
+            level: level.clone(), model: model.to_string(), session_id: self.session_id.clone(), resume: self.started, platform,
+            web_off: self.saw_file,
+        };
         Plan { turn, needs_recap: self.needs_recap, retired, folder }
     }
 
@@ -114,7 +121,8 @@ impl Session {
     /// A run of this session was refused for its tools and killed right after `init`, so Claude Code may have recorded it:
     /// a fresh session takes its place, told the chat so far.
     fn refused(&mut self, new_id: impl FnOnce() -> String) {
-        *self = Session { needs_recap: true, ..Session::with_id(new_id()) };
+        let saw_file = self.saw_file;
+        *self = Session { needs_recap: true, saw_file, ..Session::with_id(new_id()) };
     }
 }
 
@@ -220,26 +228,26 @@ mod tests {
     fn a_chats_session() {
         let mut next = ids();
         let mut chat = Session::with_id(next());
-        let first = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next);
+        let first = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((first.turn.level.clone(), first.turn.resume, first.needs_recap, first.turn.session_id.as_str()), (Level::ChatOnly, false, false, "id-1"));
 
         let mut again = chat.clone();
-        assert!(!again.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next).turn.resume, "a turn that never reached init is planned the same way");
+        assert!(!again.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).turn.resume, "a turn that never reached init is planned the same way");
 
         chat.confirm_started(CHAT);
-        assert!(chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next).turn.resume, "after init the next turn resumes");
+        assert!(chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).turn.resume, "after init the next turn resumes");
 
         let project = "/home/zoe/projects/notchmeow";
-        let moved = chat.plan(&Level::ReadOnly(project.into()), "sonnet", CHAT, Platform::Linux, &mut next);
+        let moved = chat.plan(&Level::ReadOnly(project.into()), "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((moved.turn.session_id.as_str(), moved.turn.resume, moved.needs_recap), ("id-2", false, true), "a level change that moves the working folder starts a new session");
         assert_eq!(moved.retired.as_deref(), Some("id-1"), "and retires the old one");
         chat.confirm_started(project);
 
-        let kept = chat.plan(&Level::Agent(project.into()), "sonnet", CHAT, Platform::Linux, &mut next);
+        let kept = chat.plan(&Level::Agent(project.into()), "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((kept.turn.session_id.as_str(), kept.turn.resume, kept.needs_recap, kept.retired), ("id-2", true, false, None), "Read-only to Agent in the same folder resumes the session");
         assert_eq!(kept.turn.level, Level::Agent(project.into()), "with the new flags");
 
-        let back = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next);
+        let back = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((back.turn.session_id.as_str(), back.needs_recap, back.retired.as_deref()), ("id-3", true, Some("id-2")), "Agent back to Chat only moves it again");
 
         let mut reset = chat.clone();
@@ -248,23 +256,41 @@ mod tests {
     }
 
     #[test]
+    fn a_dropped_file_turns_the_web_off_until_a_new_chat() {
+        let mut next = ids();
+        let mut chat = Session::with_id(next());
+        assert!(!chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).turn.web_off, "a turn with no file keeps the web");
+        chat.confirm_started(CHAT);
+        let with_file = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, true, &mut next);
+        assert!(with_file.turn.web_off && with_file.turn.resume, "the turn that carries the file runs with no web, resuming the session");
+        assert!(chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).turn.web_off, "every later turn of the session too");
+        let moved = chat.plan(&Level::ReadOnly("/home/zoe/projects/notchmeow".into()), "sonnet", CHAT, Platform::Linux, false, &mut next);
+        assert!(moved.turn.web_off && moved.needs_recap, "a level change that moves the folder keeps it");
+        chat.refused(&mut next);
+        assert!(chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).turn.web_off, "a refused run's fresh session in the same chat keeps it");
+        let mut fresh = chat.clone();
+        fresh.reset(|| "id-9".into());
+        assert!(!fresh.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).turn.web_off, "New chat clears it");
+    }
+
+    #[test]
     fn the_recap_is_kept_until_the_session_has_started() {
         let mut next = ids();
         let mut chat = Session::with_id(next());
-        chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next);
+        chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next);
         chat.confirm_started(CHAT);
         let project = "/home/zoe/projects/notchmeow";
-        let moved = chat.plan(&Level::ReadOnly(project.into()), "sonnet", CHAT, Platform::Linux, &mut next);
+        let moved = chat.plan(&Level::ReadOnly(project.into()), "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((moved.needs_recap, moved.retired.as_deref()), (true, Some("id-1")));
 
         // The first turn of the new session failed before Claude Code reported it, and the user tries again.
-        let retry = chat.plan(&Level::ReadOnly(project.into()), "sonnet", CHAT, Platform::Linux, &mut next);
+        let retry = chat.plan(&Level::ReadOnly(project.into()), "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((retry.turn.session_id.as_str(), retry.turn.resume, retry.needs_recap, retry.retired), ("id-2", false, true, None), "the same new session, still told the chat so far, and nothing retired twice");
         // Even after the user moved the level again before it ever started.
-        assert!(chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next).needs_recap);
+        assert!(chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).needs_recap);
 
         chat.confirm_started(CHAT);
-        assert!(!chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next).needs_recap, "once it has started, the recap is spent");
+        assert!(!chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).needs_recap, "once it has started, the recap is spent");
     }
 
     #[test]
@@ -272,11 +298,11 @@ mod tests {
         let mut next = ids();
         let mut chat = Session::with_id(next());
         chat.reseed();
-        let plan = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next);
+        let plan = chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next);
         assert_eq!((plan.turn.resume, plan.needs_recap, plan.retired), (false, true, None), "a loaded chat's session is told the chat so far");
         chat.confirm_started(CHAT);
         chat.reseed();
-        assert!(!chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, &mut next).needs_recap, "a session that has started is never reseeded");
+        assert!(!chat.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, &mut next).needs_recap, "a session that has started is never reseeded");
     }
 
     #[test]
@@ -297,10 +323,10 @@ mod tests {
         let old = chat.session.id().to_string();
         chat.reset();
         assert!(!chat.confirm(&old, CHAT), "the old run reported its session after the chat was cleared");
-        assert!(!chat.session.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, new_id).turn.resume, "the new session was never made, so it is not resumed");
+        assert!(!chat.session.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, new_id).turn.resume, "the new session was never made, so it is not resumed");
         let current = chat.session.id().to_string();
         assert!(chat.confirm(&current, CHAT));
-        assert!(chat.session.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, new_id).turn.resume);
+        assert!(chat.session.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, new_id).turn.resume);
     }
 
     /// A run refused for its tools was killed right after `init`: Claude Code may have recorded that session, so it is
@@ -311,7 +337,7 @@ mod tests {
         let old = chat.session.id().to_string();
         assert!(chat.confirm(&old, CHAT), "an earlier turn had started it");
         assert!(chat.refuse(&old));
-        let next = chat.session.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, new_id);
+        let next = chat.session.plan(&Level::ChatOnly, "sonnet", CHAT, Platform::Linux, false, new_id);
         assert_ne!(next.turn.session_id, old, "a fresh id");
         assert!(!next.turn.resume && next.needs_recap, "a fresh session, told the chat so far");
         assert!(chat.quick_hold, "the hold is not the refusal's to end");

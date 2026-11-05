@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # E3_HASH pins the content of the guarded paths (E3's Mac engine and the AI fixtures): a hash of their tracked files, so a squash or a rebase merge
 # or a shallow clone cannot make the check vanish. A deliberate E3 change bumps E3_HASH in the same commit; any other change fails here.
-E3_HASH=708b133672261450a78668990631d729d5290f5a3adee4653374aff5626f737f
+E3_HASH=924a48352d0cb1d715611b8b63a0311195121f62ec708e91094125b6fefc2072
 # The sibling brains' fixtures (Codex, OpenCode, the recording scrubber) live beside E3's under tests/fixtures/ai but are not E3's.
 E3_PATHS=(NotchBuddy/Sources/App/AI/Core/ClaudeCodeEngine.swift tests/fixtures/ai ':!tests/fixtures/ai/codex' ':!tests/fixtures/ai/opencode' ':!tests/fixtures/ai/scrub_recording.py')
 e3_now="$(git ls-files -z -- "${E3_PATHS[@]}" | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)"
