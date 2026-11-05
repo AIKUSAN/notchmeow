@@ -27,7 +27,7 @@ pub struct Session {
     /// This session was made in the middle of a chat and has not started yet: every turn that plans it carries the recap,
     /// so a first turn that fails before Claude Code reports the session (and "Try again") is told the chat again.
     needs_recap: bool,
-    /// A dropped file has gone into this session: every turn from there on runs with no web tool (`Turn::web_off`). Only
+    /// A dropped file has gone into this session: from there on, at Chat only and Read-only, every turn runs with no web tool (`Turn::web_off`); Agent keeps web. Only
     /// `reset` (a new chat or another conversation) clears it; a level change and a refused run's fresh session keep it.
     saw_file: bool,
 }
