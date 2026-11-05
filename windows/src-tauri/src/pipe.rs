@@ -212,16 +212,45 @@ async fn handle(app: AppHandle, mut pipe: impl Relay) {
     log::line(format!("hook PermissionRequest id={id}"));
     let _ = app.emit_to(WINDOW_LABEL, "hook", payload);
 
-    let decision = wait_for_decision(&id, &mut rx).await;
+    // The relay may hang up while we wait: it exits when the agent took the answer in its own app, or at its own 110 s. Then nobody is waiting for us.
+    let decision = decide_or_hang_up(&id, &mut pipe, &mut rx).await;
     app.state::<Pending>().0.lock().unwrap().remove(&id);
 
     // No decision: say nothing at all. notchmeow-hook then writes nothing to stdout
     // and Claude Code asks in the terminal, exactly as if NotchMeow were closed.
-    if let Some(d) = decision {
-        let _ = pipe.write_all(format!("{d}\n").as_bytes()).await;
-        let _ = pipe.flush().await;
+    // The island is told, so a card still up for this request goes instead of holding the view with nobody to answer (B8; upstream F5, #857).
+    match decision {
+        Some(d) => {
+            let _ = pipe.write_all(format!("{d}\n").as_bytes()).await;
+            let _ = pipe.flush().await;
+        }
+        None => {
+            let _ = app.emit_to(WINDOW_LABEL, "approval-expired", &id);
+        }
     }
     pipe.finish();
+}
+
+/// A click's decision, or None: the ack missed, a timeout, a decline, or the relay hung up (then nobody is waiting for us; nothing is written).
+async fn decide_or_hang_up<R: AsyncRead + Unpin>(id: &str, pipe: &mut R, rx: &mut mpsc::Receiver<Reply>) -> Option<String> {
+    tokio::select! {
+        d = wait_for_decision(id, rx) => d,
+        () = relay_gone(pipe) => {
+            log::line(format!("hook id={id} relay hung up — card taken down"));
+            None
+        }
+    }
+}
+
+/// Resolves when the relay closes its end of the connection, or the read fails. The relay sends one line and then only waits, so any stray byte is ignored.
+async fn relay_gone<R: AsyncRead + Unpin>(relay: &mut R) {
+    let mut byte = [0u8; 1];
+    loop {
+        match relay.read(&mut byte).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => continue,
+        }
+    }
 }
 
 /// Two waits: a short one for "the card is up", then the long one for a human.
@@ -294,4 +323,80 @@ pub fn answer(app: &AppHandle, request_id: &str, decision: &str) {
     };
     log::line(format!("decision id={request_id} {word}"));
     send(app, request_id, Reply::Decision(word.to_string()), false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+
+    #[tokio::test]
+    async fn the_relay_hanging_up_is_seen() {
+        let (mut ours, theirs) = tokio::io::duplex(64);
+        drop(theirs);
+        tokio::time::timeout(Duration::from_secs(1), relay_gone(&mut ours)).await.expect("a closed relay is seen at once");
+    }
+
+    #[tokio::test]
+    async fn a_relay_that_waits_quietly_is_not_gone() {
+        let (mut ours, _theirs) = tokio::io::duplex(64);
+        assert!(tokio::time::timeout(Duration::from_millis(100), relay_gone(&mut ours)).await.is_err(), "a quiet relay is still waiting");
+    }
+
+    #[tokio::test]
+    async fn stray_bytes_do_not_end_the_wait_but_a_hang_up_after_them_does() {
+        let (mut ours, mut theirs) = tokio::io::duplex(64);
+        theirs.write_all(b"x").await.unwrap();
+        assert!(tokio::time::timeout(Duration::from_millis(100), relay_gone(&mut ours)).await.is_err());
+        drop(theirs);
+        tokio::time::timeout(Duration::from_secs(1), relay_gone(&mut ours)).await.expect("then the hang-up is seen");
+    }
+
+    #[tokio::test]
+    async fn a_decision_still_wins_and_a_decline_is_no_decision() {
+        let (tx, mut rx) = mpsc::channel::<Reply>(4);
+        tx.send(Reply::Ack).await.unwrap();
+        tx.send(Reply::Decision("allow".into())).await.unwrap();
+        assert_eq!(wait_for_decision("t1", &mut rx).await.as_deref(), Some("allow"));
+        let (tx, mut rx) = mpsc::channel::<Reply>(4);
+        tx.send(Reply::Decline).await.unwrap();
+        assert_eq!(wait_for_decision("t2", &mut rx).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_click_while_the_relay_is_quiet_wins_and_the_pipe_still_carries_it() {
+        let (mut ours, mut theirs) = tokio::io::duplex(64);
+        let (tx, mut rx) = mpsc::channel::<Reply>(4);
+        tx.send(Reply::Ack).await.unwrap();
+        tx.send(Reply::Decision("allow".into())).await.unwrap();
+        let d = decide_or_hang_up("t3", &mut ours, &mut rx).await;
+        assert_eq!(d.as_deref(), Some("allow"));
+        // What `handle` does next: the dropped read must not have cost us the write.
+        ours.write_all(format!("{}\n", d.unwrap()).as_bytes()).await.unwrap();
+        let mut got = [0u8; 6];
+        tokio::time::timeout(Duration::from_secs(1), theirs.read_exact(&mut got)).await.expect("the relay hears it").unwrap();
+        assert_eq!(&got, b"allow\n");
+    }
+
+    #[tokio::test]
+    async fn a_hang_up_in_the_long_wait_is_no_decision_and_writes_nothing() {
+        let (mut ours, mut theirs) = tokio::io::duplex(64);
+        let (tx, mut rx) = mpsc::channel::<Reply>(4);
+        tx.send(Reply::Ack).await.unwrap();
+        theirs.shutdown().await.unwrap(); // the relay's end goes quiet for good: our read sees the end
+        let d = tokio::time::timeout(Duration::from_secs(1), decide_or_hang_up("t4", &mut ours, &mut rx)).await.expect("the hang-up ends the wait at once");
+        assert_eq!(d, None);
+        let mut b = [0u8; 1];
+        assert!(tokio::time::timeout(Duration::from_millis(50), theirs.read(&mut b)).await.is_err(), "nothing was written to the relay");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hang_up_during_the_ack_wait_ends_it_before_the_ack_would_have_expired() {
+        let (mut ours, theirs) = tokio::io::duplex(64);
+        let (_tx, mut rx) = mpsc::channel::<Reply>(4);
+        drop(theirs);
+        let t0 = tokio::time::Instant::now();
+        assert_eq!(decide_or_hang_up("t5", &mut ours, &mut rx).await, None);
+        assert!(t0.elapsed() < ACK_TIMEOUT, "ended by the hang-up, not by the missed ack");
+    }
 }

@@ -82,6 +82,28 @@ function clearSession() {
 
 export function registerHookHandlers(island: Island) {
   void onEvent<HookPayload>("hook", (payload) => takeHook(island, payload));
+  // Rust stopped waiting for a request with no decision (the ack missed, its 108 s, a decline, or the relay hung up because the agent took the answer in its own app):
+  // a card still up for that request would be lying (B8; upstream F5, #857).
+  void onEvent<string>("approval-expired", (requestId) => {
+    if (State.pendingApproval?.requestId !== requestId) return;
+    dropPendingCard(island);
+  });
+}
+
+/** The waiting card goes with no decision: its 110 s ran out, or Rust stopped waiting for it (`approval-expired`). Its pill goes back to working. */
+function dropPendingCard(island: Island) {
+  if (pendingTimeout != null) window.clearTimeout(pendingTimeout);
+  pendingTimeout = null;
+  if (!State.pendingApproval) return;
+  State.subagentApprovalOver(State.pendingApproval);
+  State.pendingApproval = null;
+  State.isPinned = false;
+  island.dropPin();
+  State.updateTask(CLAUDE_ID, "working");
+  State.setPillBadge(CLAUDE_ID, null);
+  if (State.view === "approval") island.setView(State.defaultView());
+  resurfaceChatApproval(island);
+  State.notify();
 }
 
 /** The pin was made by a chat's card (the island was not pinned before it): only such a pin is released with the card. */
@@ -475,19 +497,7 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       if (why?.risk === "high" && !State.desktopNotchEmpty) island.emote("surprised");
       // NotchMeow answers within 108 s or not at all; after that the terminal has
       // taken over and the card would be lying.
-      pendingTimeout = window.setTimeout(() => {
-        pendingTimeout = null;
-        if (!State.pendingApproval) return;
-        State.subagentApprovalOver(State.pendingApproval);
-        State.pendingApproval = null;
-        State.isPinned = false;
-        island.dropPin();
-        State.updateTask(CLAUDE_ID, "working");
-        State.setPillBadge(CLAUDE_ID, null);
-        if (State.view === "approval") island.setView(State.defaultView());
-        resurfaceChatApproval(island);
-        State.notify();
-      }, 110_000);
+      pendingTimeout = window.setTimeout(() => dropPendingCard(island), 110_000);
       break;
     }
 
