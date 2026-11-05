@@ -536,7 +536,7 @@ struct QuestionView: View {
                 let canProceed = !curSel.isEmpty || (curOther && !curOtherText.isEmpty)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    // Header row: agent name + question counter + "Reply in terminal" link
+                    // Header row: agent name + question counter + reply link
                     HStack(spacing: 4) {
                         AgentWho(task: nil, label: "Claude Code is asking")
                         Spacer(minLength: 4)
@@ -545,7 +545,7 @@ struct QuestionView: View {
                                 .font(.system(size: 10))
                                 .foregroundColor(Color(hex: "#6B7079"))
                         }
-                        Button("Reply in terminal") { HookServer.shared.sendQuestionAsk() }
+                        Button(state.questionReplyLink) { HookServer.shared.sendQuestionAsk() }
                             .buttonStyle(.plain)
                             .font(.system(size: 10))
                             .foregroundColor(Color(hex: "#6B7079"))

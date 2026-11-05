@@ -53,6 +53,8 @@ struct ApprovalInfo: Sendable {
     var target: String = ""
     var risk: String = ""
     var line: String = ""
+    /// The pill the Sidekick's ledger files this request's session under, when it is not `pillId` (a Claude app session: `agent_claude-desktop`, `HookOrigin.ledgerAgent`).
+    var ledgerAgent: String? = nil
     /// One per request (made when the request is built): the card's 600 ms click guard starts again for each new one (`ApprovalClickGuard`).
     var token = UUID()
 }

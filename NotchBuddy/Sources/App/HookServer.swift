@@ -174,7 +174,7 @@ final class HookServer: @unchecked Sendable {
         }
     }
 
-    /// Called by QuestionView "Reply in terminal" button.
+    /// Called by QuestionView's reply link ("Reply in terminal", or "Reply in Claude App" for a Claude app session).
     @MainActor
     func sendQuestionAsk() {
         let fd = pendingQuestionFD
@@ -661,7 +661,7 @@ final class HookServer: @unchecked Sendable {
             }
             return
         }
-        // A Claude Code session from the Claude app keeps its approvals in that app: "ask" at once, as a tagged agent's (HookOrigin.answersAskAtOnce).
+        // A tagged agent's request is answered "ask" at once: its hook cannot take a decision from the notch (HookOrigin.answersAskAtOnce). A Claude app session gets its card (B8).
         if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -672,9 +672,9 @@ final class HookServer: @unchecked Sendable {
 
         // Determine which workspace pill owns the request.
         let pillId = HookOrigin.pillId(route)
-        let host = HookOrigin.hostName(pillId: pillId, termProgram: termProgram, bundleId: bundleId)
+        let host = HookOrigin.requestHost(rawAgent: rawAgent, pillId: pillId, termProgram: termProgram, bundleId: bundleId)
         // The session's app, as processEvent notes it for Claude Code's other events: the pill's tap finds it even when this request is the session's first event.
-        if pillId == "integration_claude" { state.noteHost(pillId, session: sessionId, HookOrigin.terminalBundleId(termProgram: termProgram, bundleId: bundleId)) }
+        if pillId == "integration_claude" { state.noteHost(pillId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }
 
         state.touchPill(pillId)
         let tool = payload["tool_name"] as? String ?? "Tool"
@@ -721,7 +721,7 @@ final class HookServer: @unchecked Sendable {
         let why = SidekickExplain.explain(agent: pillId, tool: tool, input: toolInput, cwd: cwd, home: Sidekick.realHome)
         state.pendingApproval = ApprovalInfo(sessionId: sessionId, tool: tool,
                                               command: command, inputKey: inputKey, pillId: pillId, subagentId: askedBy, host: host,
-                                              target: why.target, risk: why.risk, line: why.line)
+                                              target: why.target, risk: why.risk, line: why.line, ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))
         state.isPinned = true
         SoundEngine.shared.play("approval")
 
@@ -783,7 +783,7 @@ final class HookServer: @unchecked Sendable {
 
         let state = AppState.shared
         let pillId = state.pendingApproval?.pillId ?? "integration_claude"
-        if let asked = state.pendingApproval { Sidekick.shared.approvalAnswered(agentId: asked.pillId, sessionId: asked.sessionId) }   // the user's click, for the ledger
+        if let asked = state.pendingApproval { Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId) }   // the user's click, for the ledger, under the ledger's own key
         resolveApprovalKitten(state.pendingApproval)
         state.pendingApproval = nil
         state.isPinned = false
@@ -979,7 +979,7 @@ final class HookServer: @unchecked Sendable {
             }
             return
         }
-        // A question from the Claude app is answered "ask" at once too (HookOrigin.answersAskAtOnce): the app asks it.
+        // A stray question from a tagged agent is answered "ask" at once too (HookOrigin.answersAskAtOnce). A Claude app session's question gets its card (B8).
         if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -1004,6 +1004,7 @@ final class HookServer: @unchecked Sendable {
         pendingQuestionFD = fd
         activeSessionId = sessionId
         state.questionPillId = pillId
+        state.questionReplyLink = HookOrigin.replyLink(rawAgent: rawAgent)
         state.questionSessionId = sessionId
 
         upsertWorkspaceTask(id: pillId, projectName: projectName, cwd: cwd)

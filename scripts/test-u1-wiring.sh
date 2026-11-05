@@ -103,11 +103,18 @@ has   "the card's button follows the session's host" IslandViewContent.swift "if
 has   "nothing to install"                      IslandViewContent.swift "return true   // nothing to install"
 has   "the sidekick names it"                   SidekickText.swift 'case "agent_claude-desktop": return "Claude App"'
 
-# A session from the Claude app is Claude Code's: its tag routes to the Claude Code pill, its host is the app, its requests are answered "ask" with no card, and its tap opens the app.
+# A session from the Claude app is Claude Code's: its tag routes to the Claude Code pill, its host is the app, its requests get the notch's cards (B8), and its tap opens the app.
 has   "a desktop session routes to Claude Code" HookOrigin.swift "if isDesktop(rawAgent: rawAgent) { return .claude }"
 hasnt "no 'Claude Desktop' name left in the notes" HookOrigin.swift 'return "Claude Desktop"'
 has   "its session's host is the Claude app"    HookServer.swift "state.noteHost(agentId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId))"
-has   "a desktop-tagged request is answered ask at once" HookServer.swift "if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {"
+has   "a tagged agent's request is answered ask at once (a Claude app session's gets its card, B8)" HookServer.swift "if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {"
+has   "a Claude app request's notes name the app (B8)"       HookServer.swift "let host = HookOrigin.requestHost(rawAgent: rawAgent, pillId: pillId, termProgram: termProgram, bundleId: bundleId)"
+has   "a Claude app request's pill opens the app (B8)"       HookServer.swift "if pillId == \"integration_claude\" { state.noteHost(pillId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }"
+has   "the request keeps the Sidekick's key (B8)"            HookServer.swift "ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))"
+has   "the Sidekick hears the click under its key (B8)"      HookServer.swift "Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId)"
+has   "a question's relay tags the Claude app session (B8)"  HookServer.swift "# A question from a Claude Code session in the Claude desktop app is tagged as the other events are (B8)"
+has   "the question's link names its app (B8)"               IslandViewContent.swift "Button(state.questionReplyLink) { HookServer.shared.sendQuestionAsk() }"
+hasnt "no fixed terminal link is left (B8)"                  IslandViewContent.swift 'Button("Reply in terminal")'
 has   "its tap opens the Claude app by its bundle ID" AgentTarget.swift "if case .app(let id) = host, id == HookOrigin.desktopBundleId"
 has   "Settings does not offer the Claude App pill" PillCatalog.swift "pills.filter { \$0.id != HookOrigin.desktopPill }"
 

@@ -38,12 +38,12 @@ enum SidekickWiringTests {
         CT.checkTrue("a chat's own question is filtered out before its feed too, and the question is fed once", questionHandler > 0 && questionRoute > questionHandler && questionFeed > questionRoute)
         CT.checkTrue("the one clock never turns a time that is not finite or a huge delay into a deadline", center.contains("afterMs.isFinite ? min(max(afterMs, 0), 24 * 3_600_000) / 1000 : 0"))
         CT.checkTrue("a stray request from a tagged agent, and a question that arrives as a permission request, are answered ask at once and never fed", permFeed > at("if tool == \"AskUserQuestion\" {", in: hooks, from: permission) && permFeed > at("if case .external = route {", in: hooks, from: permission))
-        CT.checkTrue("the user's click is the one event the app makes, with the pill and the session of the card", hooks.contains("Sidekick.shared.approvalAnswered(agentId: asked.pillId, sessionId: asked.sessionId)") && count("approvalAnswered(", in: hooks) == 1)
+        CT.checkTrue("the user's click is the one event the app makes, with the pill and the session of the card", hooks.contains("Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId)") && count("approvalAnswered(", in: hooks) == 1)
 
         CT.section("the approval card: one grey line and a High risk badge, and nothing else changes")
         CT.checkTrue("the card's data grows by the three fields, with defaults so every other caller is as it was", types.contains("var target: String = \"\"") && types.contains("var risk: String = \"\"") && types.contains("var line: String = \"\""))
         CT.checkTrue("the request is explained once, with the user's real home, in the permission handler", count("SidekickExplain.explain(agent: pillId, tool: tool, input: toolInput, cwd: cwd, home: Sidekick.realHome)", in: hooks) == 1 && at("SidekickExplain.explain(", in: hooks) > permission)
-        CT.checkTrue("the card is built with what it says", hooks.contains("target: why.target, risk: why.risk, line: why.line)"))
+        CT.checkTrue("the card is built with what it says", hooks.contains("target: why.target, risk: why.risk, line: why.line, ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))"))
         CT.checkTrue("the cat gives the existing surprised emote once, on high risk only, and not while the desktop cat is out", hooks.contains("if why.risk == \"high\", !state.desktopPhase.notchEmpty { NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.surprised) }") && count("BotEmote.surprised", in: hooks) == 1)
         let card = at("struct ApprovalView: View {", in: view), cardEnd = at("// MARK: - Question", in: view, from: card)
         let cardText = card > 0 && cardEnd > card ? String(view.utf16[view.utf16.index(view.utf16.startIndex, offsetBy: card)..<view.utf16.index(view.utf16.startIndex, offsetBy: cardEnd)])! : ""

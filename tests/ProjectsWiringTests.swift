@@ -172,7 +172,7 @@ enum ProjectsWiringTests {
         for pin in feedPins(hooks) { CT.checkTrue(pin.label, pin.holds) }
 
         CT.section("the question remembers its session, beside its pill")
-        CT.checkTrue("processQuestionRequest sets the session next to the pill", hooks.contains("        state.questionPillId = pillId\n        state.questionSessionId = sessionId\n") && count("state.questionSessionId = sessionId", in: hooks) == 1)
+        CT.checkTrue("processQuestionRequest sets the session beside the pill (and the reply link, B8)", hooks.contains("        state.questionPillId = pillId\n        state.questionReplyLink = HookOrigin.replyLink(rawAgent: rawAgent)\n        state.questionSessionId = sessionId\n") && count("state.questionSessionId = sessionId", in: hooks) == 1)
         CT.checkTrue("AppState declares questionSessionId beside questionPillId", state.contains("    var questionPillId: String = \"\"\n    var questionSessionId: String = \"\"\n"))
 
         CT.section("the jump: a new route beside the pill's, and the pill's own route is untouched")
