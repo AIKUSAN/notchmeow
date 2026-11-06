@@ -47,5 +47,12 @@ enum MusicViewRules {
     static func reveals(pillShown: Bool, wasPlaying: Bool, playing: Bool) -> Bool {
         pillShown && playing && !wasPlaying
     }
+
+    /// Reopening after a fold goes back to the Music view while Spotify or Apple Music still runs (owner's ruling, 2026-11-06), whatever
+    /// the user has in sessions (the empty view too). With both apps quit the island opens on the default view. A pending approval is not
+    /// decided here: `defaultView()` returns it first, before this rule is asked.
+    static func reopensOnMusicView(foldedOnMusicView: Bool, look: MusicNoteLook) -> Bool {
+        foldedOnMusicView && look != .hidden
+    }
 }
 #endif

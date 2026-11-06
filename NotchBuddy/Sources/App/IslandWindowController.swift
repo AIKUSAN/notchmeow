@@ -1216,6 +1216,10 @@ final class IslandWindowController: NSWindowController {
 
     func defaultView() -> IslandView {
         if state.pendingApproval != nil { return .approval }
+        #if !APPSTORE
+        // Folded on the Music view while an app still runs: reopen on it (owner's ruling, 2026-11-06). An open island is never moved (mode != .expanded).
+        if state.view == .music && state.mode != .expanded, MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: MusicViewRules.noteLook(running: MusicController.shared.runningApps, shown: MusicController.shared.shownApp, playing: state.musicPlaying)) { return .music }
+        #endif
         return state.tasks.isEmpty ? .empty : .overview
     }
 

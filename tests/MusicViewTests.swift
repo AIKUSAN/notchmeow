@@ -45,6 +45,13 @@ enum MusicViewTests {
         CT.check("already playing: no peek", MusicViewRules.reveals(pillShown: true, wasPlaying: true, playing: true), false)
         CT.check("stopping: no peek", MusicViewRules.reveals(pillShown: true, wasPlaying: true, playing: false), false)
 
+        CT.section("reopening after a fold: the Music view comes back while an app still runs (owner's ruling, 2026-11-06)")
+        CT.check("folded on the view, a note shows", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .plain), true)
+        CT.check("folded on the view, Spotify playing", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .playing(.spotify)), true)
+        CT.check("both apps quit: it opens on the default view", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .hidden), false)
+        CT.check("not folded on the view: nothing changes", MusicViewRules.reopensOnMusicView(foldedOnMusicView: false, look: .plain), false)
+        CT.check("folded on the view with no sessions (the empty view), a note shows: the Music view comes back too", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .plain), true)
+
         CT.finish()
     }
 }

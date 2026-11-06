@@ -240,6 +240,26 @@ enum MusicWiringTests {
         CT.check("release and debug require it", count("[ \"$musicview\" = 1 ] ||", in: binary), 2)
         CT.checkTrue("the App Store build must not have it", binary.contains("[ \"$musicview\" = 0 ] ||"))
 
+        CT.section("reopening after a fold (owner's ruling, 2026-11-06): the reopen rule is called once, inside the GitHub build, from defaultView()")
+        let w = source("IslandWindowController.swift")
+        let reopenNeedle = "MusicViewRules.reopensOnMusicView("
+        CT.check("the reopen rule is called exactly once in the controller", count(reopenNeedle, in: w), 1)
+        if let call = w.range(of: reopenNeedle) {
+            let before = w[..<call.lowerBound]
+            let open = before.range(of: "#if !APPSTORE", options: .backwards)
+            let close = before.range(of: "#endif", options: .backwards)
+            CT.checkTrue("the call sits inside an #if !APPSTORE region (no #endif between the region's start and the call)", open != nil && (close == nil || close!.lowerBound < open!.lowerBound))
+        } else {
+            CT.checkTrue("the reopen rule call is found", false)
+        }
+        CT.checkTrue("defaultView() body: approval first, then the GitHub-only Music branch, then the original return verbatim (App Store text unchanged)", w.contains("func defaultView() -> IslandView {\n        if state.pendingApproval != nil { return .approval }\n        #if !APPSTORE\n        // Folded on the Music view while an app still runs: reopen on it (owner's ruling, 2026-11-06). An open island is never moved (mode != .expanded).\n        if state.view == .music && state.mode != .expanded, MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: MusicViewRules.noteLook(running: MusicController.shared.runningApps, shown: MusicController.shared.shownApp, playing: state.musicPlaying)) { return .music }\n        #endif\n        return state.tasks.isEmpty ? .empty : .overview\n    }\n\n    func baseMode() -> IslandMode {"))
+        CT.check("defaultView() has no base value (the rule takes no default-is-overview flag)", count("let base: IslandView", in: w), 0)
+        let approvalAt = w.range(of: "if state.pendingApproval != nil { return .approval }")?.lowerBound
+        let reopenAt = w.range(of: reopenNeedle)?.lowerBound
+        CT.checkTrue("the reopen rule's call is after the approval early return", approvalAt != nil && reopenAt != nil && approvalAt! < reopenAt!)
+        CT.checkTrue("the reopen rule reads the controller's own runs and the shown app, never a timer", w.contains("MusicController.shared.runningApps, shown: MusicController.shared.shownApp, playing: state.musicPlaying)"))
+        CT.checkTrue("the rule takes two arguments: no defaultIsOverview in the call", !w.contains("defaultIsOverview"))
+
         CT.finish()
     }
 }
