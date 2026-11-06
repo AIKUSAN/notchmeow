@@ -765,11 +765,17 @@ struct ErrorView: View {
 struct FinishedView: View {
     @ObservedObject var state: AppState
 
+    /// The agent the finished card names (U3, upstream #593): the pill's catalog name, nil for a pill the catalog does not list, and Claude Code when no pill is in front.
+    private var finishedAgent: String? {
+        guard let task = state.focusTask else { return "Claude Code" }
+        return PillCatalog.definition(for: task.id)?.name
+    }
+
     var body: some View {
         ZStack {
             CardBackground(wash: .green)
             VStack(alignment: .leading, spacing: 5) {
-                AgentWho(task: state.focusTask, label: "Claude Code finished")
+                AgentWho(task: state.focusTask, label: SessionStepText.finishedLabel(agent: finishedAgent, pillName: state.focusTask?.name))
                 Text({
                     if let fl = state.focusTask?.finalLine { return fl }
                     if let s = state.focusTask?.steps.last(where: { !$0.isDiffStep }) { return s }

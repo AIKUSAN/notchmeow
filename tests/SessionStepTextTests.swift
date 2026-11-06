@@ -28,6 +28,17 @@ enum SessionStepTextTests {
         check("an MCP tool is server · tool", step("mcp__github__create_issue", [:]), "github · create_issue")
         check("a patch shows its first file", step("apply_patch", ["command": "*** Begin Patch\n*** Update File: src/foo.txt\n@@"]), "Edits · foo.txt")
         check("a Codex plan", step("update_plan", [:]), "Tasks")
+
+        let fin = SessionStepText.finishedLabel
+        check("Claude Code's pill, named for its project", fin("Claude Code", "my-app"), "Claude Code finished")
+        check("Claude Code's pill before a project names it", fin("Claude Code", "Claude Code"), "finished")
+        check("an agent's pill named for its project", fin("Cursor", "my-app"), "Cursor finished")
+        check("an agent's pill whose name is the agent's", fin("Gemini CLI", "Gemini CLI"), "finished")
+        check("case aside", fin("Deepseek", "deepseek"), "finished")
+        check("no agent to name (an unlisted agent's pill)", fin(nil, "deepseek"), "finished")
+        check("an empty name is no name", fin("", "my-app"), "finished")
+        check("no pill in front: the old words", fin("Claude Code", nil), "Claude Code finished")
+        check("a listed agent's pill made by its own events, named by its tag (Owner decision 2)", fin("Gemini CLI", "gemini"), "Gemini CLI finished")
         if failures == 0 { print("\nAll tests passed."); exit(0) }
         print("\n\(failures) test(s) failed."); exit(1)
     }

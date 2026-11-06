@@ -22,6 +22,7 @@ import {
 import { renderIntegrationCard, type IntegrationCardHooks } from "./integrations";
 import { badgeText } from "../sidekick/explain.ts";
 import { finishedAction } from "../core/openagent.ts";
+import { finishedLabel } from "../core/steps.ts";
 import { labelGivesWay } from "./titlefit.ts";
 import { lineWaits, markForPill, noteText, showsNoteOverSecondLine } from "../core/focusaware.ts";
 
@@ -495,7 +496,10 @@ function buildFinished(actions: ViewActions): ViewHost {
     el,
     sync() {
       clear(who);
-      who.append(agentWho(State.focusTask, "Claude Code finished"));
+      // The agent is named once (U3, upstream #593): Claude Code's pill says Claude Code, an agent's pill its agent; a pill that is no agent's says only "finished".
+      const t = State.focusTask;
+      const agent = !t ? "Claude Code" : t.id === "integration_claude" || t.id.startsWith("agent_") ? agentLabel(t.id) : null;
+      who.append(agentWho(t, finishedLabel(agent, t?.name ?? null)));
       title.textContent = State.focusTask?.steps.at(-1) ?? "Session finished";
       // "Open terminal", or "Open Claude" for a session from the Claude desktop app; no button where there is no app to open (Linux). Core/openagent.ts.
       const act = finishedAction(State.focusTask?.id, State.claudeApp, State.claudeAppHost);
