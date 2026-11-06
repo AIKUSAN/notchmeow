@@ -138,7 +138,7 @@ struct AgentsSettingsPage: View {
 }
 
 /// A pill's row: the colour dot, the name (or `label`), and the switch with the chip the state gives it; "Main" in place of the switch on the main pill. The switch is a SwitchRow,
-/// so it stacks like every other row. Shared with Task 7's Keys and Local models, and Services, which label the switch "Show on the island".
+/// so it stacks like every other row. Shared with Task 7's Keys and Local models, and Services, which label the switch "Show on the island" (Music's says "Also show music as a pill").
 struct PillSwitchRow: View {
     let pill: PillSwitchModel
     let label: String

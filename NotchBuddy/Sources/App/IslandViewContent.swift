@@ -35,6 +35,13 @@ struct IslandViewContent: View {
         case .projects:
             // Built only while it is the active view, as the shelf's is: an inactive screen has no rows on screen.
             if state.view == .projects { ProjectsScreenHost() }
+        case .music:
+            // Option D (GitHub build only): built only while it is the active view, as the shelf's is. The App Store build has no way into it.
+            #if !APPSTORE
+            if state.view == .music { MusicViewHost(state: state) }
+            #else
+            EmptyView()
+            #endif
         }
     }
 }
@@ -2261,24 +2268,16 @@ struct IntegrationCardView: View {
         task.id == "integration_notion" && appState.notionLoaded
     }
 
-    // Apple Music: show card when a track is loaded (playing or paused) or automation is denied
+    // The music pill always shows its own card (option C): it draws the track, the idle and the refusal faces itself
     private var musicIsActive: Bool {
         #if !APPSTORE
-        guard task.id == "integration_music" else { return false }
-        if appState.musicAutomationDenied { return true }
-        return MusicController.shared.trackTitle != nil
+        return task.id == "integration_music"
         #else
         return false
         #endif
     }
 
     private var statusDot: Color {
-        #if !APPSTORE
-        if task.id == "integration_music" {
-            if appState.musicAutomationDenied { return Color(hex: "#F4505E") }
-            return appState.musicPlaying ? Color(hex: "#FA2D48") : Color(hex: "#22C55E")
-        }
-        #endif
         if PillCatalog.definition(for: task.id)?.comingSoon == true { return Color(hex: "#6B7079") }
         let svcErr = task.id == "integration_stripe" ? appState.stripeError
                    : task.id == "integration_calcom"  ? appState.calcomError
@@ -2288,11 +2287,6 @@ struct IntegrationCardView: View {
     }
 
     private var statusLabel: String {
-        #if !APPSTORE
-        if task.id == "integration_music" {
-            return MusicFollow.statusLine(shown: MusicController.shared.shownApp, playing: appState.musicPlaying, title: MusicController.shared.trackTitle, denied: MusicController.shared.deniedApp)
-        }
-        #endif
         if PillCatalog.definition(for: task.id)?.comingSoon == true { return "Coming soon" }
         let svcErr = task.id == "integration_stripe" ? appState.stripeError
                    : task.id == "integration_calcom"  ? appState.calcomError
@@ -2505,19 +2499,6 @@ struct IntegrationCardView: View {
                             .foregroundColor(Color(hex: task.color).opacity(0.85))
                             .buttonStyle(.plain)
                         }
-                    } else if task.id == "integration_music" {
-                        #if !APPSTORE
-                        Button("Open \(MusicController.shared.openLabel)") { MusicController.shared.openMusic() }
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(Color(hex: task.color).opacity(0.85))
-                            .buttonStyle(.plain)
-                        if appState.musicAutomationDenied {
-                            Button("Open Settings…") { MusicController.shared.openAutomationSettings() }
-                                .font(.system(size: 11))
-                                .foregroundColor(Color(hex: "#8E939C"))
-                                .buttonStyle(.plain)
-                        }
-                        #endif
                     } else if n8nHasActivity {
                         // Clickable pill — tap to open execution detail
                         let success = task.state == .finished
@@ -4515,93 +4496,18 @@ struct MusicControlButton: View {
 // MARK: - Music Card View (GitHub build only)
 
 #if !APPSTORE
+/// The open island's music card (option C): MusicCardContent (MusicCardViews.swift) fed from MusicController (cardModel and cardActions, shared with the Music view,
+/// MusicViewHost.swift). It tells the controller when it is on screen (the island open on the overview), which then reads the shown app once; its clock runs only then.
 struct MusicCardView: View {
     @ObservedObject private var controller = MusicController.shared
     @ObservedObject private var appState = AppState.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if appState.musicAutomationDenied {
-                // Automation denied — prompt user to fix
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(hex: "#F4505E"))
-                        .frame(width: 7, height: 7)
-                    Text(controller.deniedLabel)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Color(hex: "#F5F6F8"))
-                    Spacer(minLength: 2)
-                }
-                .padding(.top, 6)
-                .padding(.leading, 108)
-                .padding(.trailing, 36)
-
-                Text("Allow NotchMeow to control \(controller.deniedLabel)")
-                    .font(.system(size: 11))
-                    .foregroundColor(Color(hex: "#8E939C"))
-                    .padding(.leading, 108)
-                    .padding(.trailing, 12)
-
-                Button("Open Settings…") { MusicController.shared.openAutomationSettings() }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(Color(hex: "#FA2D48").opacity(0.85))
-                    .buttonStyle(.plain)
-                    .padding(.leading, 108)
-                    .padding(.top, 2)
-            } else {
-                // Line 1: dot + title
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(hex: "#FA2D48"))
-                        .frame(width: 7, height: 7)
-                    if let title = controller.trackTitle {
-                        Text(title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Color(hex: "#F5F6F8"))
-                            .lineLimit(1).truncationMode(.tail)
-                            .frame(maxWidth: 150, alignment: .leading)
-                    }
-                }
-                .padding(.top, 6)
-                .padding(.leading, 108)
-
-                // Line 2: artist
-                if let line = MusicFollow.secondLine(artist: controller.artist, app: controller.shownApp) {
-                    Text(line)
-                        .font(.system(size: 11))
-                        .foregroundColor(Color(hex: "#8E939C"))
-                        .lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: 150, alignment: .leading)
-                        .padding(.leading, 108)
-                }
-
-                // Line 3: controls
-                HStack(spacing: 8) {
-                    Button(action: { MusicController.shared.previousTrack() }) {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(Color(hex: "#8E939C"))
-                    }
-                    .buttonStyle(.plain)
-                    Button(action: { MusicController.shared.playPause() }) {
-                        Image(systemName: appState.musicPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(Color(hex: "#FA2D48"))
-                    }
-                    .buttonStyle(.plain)
-                    Button(action: { MusicController.shared.nextTrack() }) {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(Color(hex: "#8E939C"))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.leading, 108)
-                .padding(.top, 6)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.top, 4)
+        let onScreen = appState.view == .overview
+        MusicCardContent(model: controller.cardModel(playing: appState.musicPlaying, onScreen: onScreen), actions: controller.cardActions)
+            .onAppear { MusicController.shared.cardShown(onScreen) }
+            .onChange(of: onScreen) { _, now in MusicController.shared.cardShown(now) }
+            .onDisappear { MusicController.shared.cardShown(false) }
     }
 }
 #endif

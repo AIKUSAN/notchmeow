@@ -64,6 +64,10 @@ linkpeer=0; has NM_LINK_DEV_PEER && linkpeer=1
 # The music pill (GitHub build only) follows Apple Music and Spotify: its controller carries this marker; its controller and Spotify's bundle ID are not in the App Store build.
 music=0; has NM_MUSIC_FOLLOWS_SPOTIFY && music=1
 spotify=0; has com.spotify.client && spotify=1
+# The music card's cover fetch (option C, GitHub build only): its loader carries this marker (22 bytes, kept alive as the session's description); the App Store build has none of it.
+musicart=0; has NM_MUSIC_ARTWORK_FETCH && musicart=1
+# The Music view (option D, GitHub build only): its host carries this marker (24 bytes); the App Store build declares the view's case but has none of its code.
+musicview=0; has NM_MUSIC_VIEW_IN_TOP_BAR && musicview=1
 # A Debug build keeps the link's keys and device id under a Keychain service of its own; Release and App Store builds must not carry that name (and so can never write under it).
 linkdebugsvc=0; has io.github.aikusan.notchmeow.debug && linkdebugsvc=1
 panel=0; has NM_CAT_DEV_PANEL && panel=1
@@ -100,6 +104,8 @@ case "${2:-}" in
         [ "$codex_override" = 0 ] || { echo "✗ the Debug-only Codex path override (NM_CODEX_PATH_OVERRIDE) is in this build" >&2; exit 1; }
         [ "$codex_missing" = 0 ] || { echo "✗ the Codex engine is missing from this build" >&2; exit 1; }
         [ "$music" = 1 ] && [ "$spotify" = 1 ] || { echo "✗ the music controller (NM_MUSIC_FOLLOWS_SPOTIFY) is missing from this build" >&2; exit 1; }
+        [ "$musicart" = 1 ] || { echo "✗ the music card's cover fetch (NM_MUSIC_ARTWORK_FETCH) is missing from this build" >&2; exit 1; }
+        [ "$musicview" = 1 ] || { echo "✗ the Music view (NM_MUSIC_VIEW_IN_TOP_BAR) is missing from this build" >&2; exit 1; }
         echo "✓ No cat panel and no Claude Code override in this build; the Claude Code engine is in it, Codex engine in" ;;
     appstore)
         [ "$panel" = 0 ] || { echo "✗ the Debug-only cat panel (NM_CAT_DEV_PANEL) is in this build" >&2; exit 1; }
@@ -113,6 +119,8 @@ case "${2:-}" in
         [ "$codex_override" = 0 ] || { echo "✗ the Debug-only Codex path override (NM_CODEX_PATH_OVERRIDE) is in this build" >&2; exit 1; }
         [ "$codex_missing" = 3 ] || { echo "✗ part of the Codex engine is in the App Store build" >&2; exit 1; }
         [ "$music" = 0 ] && [ "$spotify" = 0 ] || { echo "✗ the music controller or Spotify's name is in the App Store build" >&2; exit 1; }
+        [ "$musicart" = 0 ] || { echo "✗ the music card's cover fetch (NM_MUSIC_ARTWORK_FETCH) is in the App Store build" >&2; exit 1; }
+        [ "$musicview" = 0 ] || { echo "✗ the Music view (NM_MUSIC_VIEW_IN_TOP_BAR) is in the App Store build" >&2; exit 1; }
         echo "✓ No cat panel and no Claude Code engine in this build, no Codex engine" ;;
     debug)
         [ "$panel" = 1 ] || { echo "✗ the cat panel (NM_CAT_DEV_PANEL) is missing from this Debug build" >&2; exit 1; }
@@ -126,6 +134,8 @@ case "${2:-}" in
         [ "$codex_override" = 1 ] || { echo "✗ the Codex path override (NM_CODEX_PATH_OVERRIDE) is missing from this Debug build" >&2; exit 1; }
         [ "$codex_missing" = 0 ] || { echo "✗ the Codex engine is missing from this Debug build" >&2; exit 1; }
         [ "$music" = 1 ] && [ "$spotify" = 1 ] || { echo "✗ the music controller (NM_MUSIC_FOLLOWS_SPOTIFY) is missing from this build" >&2; exit 1; }
+        [ "$musicart" = 1 ] || { echo "✗ the music card's cover fetch (NM_MUSIC_ARTWORK_FETCH) is missing from this build" >&2; exit 1; }
+        [ "$musicview" = 1 ] || { echo "✗ the Music view (NM_MUSIC_VIEW_IN_TOP_BAR) is missing from this build" >&2; exit 1; }
         echo "✓ The cat panel, the Claude Code engine and its override are in this Debug build, Codex engine in" ;;
     "")
         # No mode argument provided: just run the shared checks (FoundationModels)

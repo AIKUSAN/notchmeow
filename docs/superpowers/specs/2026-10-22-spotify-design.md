@@ -57,7 +57,16 @@ GitHub build only, as today: the controller and the new rules file are under `#i
 
 ## Privacy
 
-Title, artist and album live in `MusicController`'s memory and the pill's name, and nothing else: no log line (`appendAppLog`, `print`, `NSLog`, `Logger`), no UserDefaults, no file, no network. The only stored values are the two grant flags (booleans). A distributed notification can be posted by any process, so a fake one can change what the pill shows, nothing more: it never triggers a script.
+Title, artist and album live in `MusicController`'s memory and the pill's name, and nothing else: no log line (`appendAppLog`, `print`, `NSLog`, `Logger`), no UserDefaults, no file, no network (option C, 2026-11-05: the open island's card fetches a Spotify cover from Spotify's image servers, by the address Spotify's own script gives, and keeps covers in memory only). The 16 MiB cap on Apple Music's artwork bounds what is kept after AppleScript returns (NSAppleScript cannot stream), unlike Spotify's 2 MiB cap, which is enforced while the bytes are read. The only stored values are the two grant flags (booleans). A distributed notification can be posted by any process, so a fake one can change what the pill shows, nothing more: it never triggers a control, and only while the open island's card is on screen can a new track in one cause one read of that app, if it runs and Automation is already granted (option C).
+
+## Option D: the Music view (2026-11-05)
+
+The owner's choice after option C (`docs/superpowers/plans/2026-11-05-music-view.md`):
+- **The note.** It sits after the folder in the open island's top bar and shows while Spotify or Apple Music runs. It carries a dot in the playing app's colour and, selected, the app's tint.
+- **The view.** The note opens the Music view: one card across the island with option C's faces at larger sizes, and the cat dancing on its left while music plays. The house goes back to the overview, and so does quitting both apps. Folding the island on the Music view and reopening it while an app still runs reopens on the Music view (`MusicViewRules.reopensOnMusicView`, via `defaultView()`, owner's ruling 2026-11-06); with both apps quit it opens on the overview.
+- **Following.** The controller follows both apps whether or not the pill shows. It knows which app runs from the launch and terminate notifications it already observes, plus one read at start: no polling. It reads an app's state when the app launches or at start (only if its Automation was already granted), and otherwise only while a card is on screen (the overview's or the Music view's). Its scripts are those reads and the user's clicks.
+- **The pill.** It is `integration_music`, frozen, and off by default as before. Settings → Services → Music calls its switch "Also show music as a pill", and a user who had it keeps it. Only with the pill does music make the island peek, the compact and desktop cat dance and the cat stay awake; the Music view's cat dances either way.
+- **Forged notifications.** One can now also light the note's dot and change the Music view, nothing more.
 
 ## Windows and Linux
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Draws the music pill's checkpoint rows (MusicCardView and MusicPill in IslandViewContent.swift) into a PNG, without launching NotchMeow or any music app (see scripts/render-music.swift).
+# Draws the music card's checkpoint rows (option C: MusicCardContent in MusicCardViews.swift), the music pill (MusicPill), the Music view's card and the note's looks (option D:
+# MusicViewCard.swift) into a PNG, without launching NotchMeow or any music app (see scripts/render-music.swift).
 #   bash scripts/render-music.sh --out music.png [--scale 2]
 # The views read the app's AppState and MusicController, so this compiles every file of the app except NotchBuddyApp.swift (the app's own @main): about seven minutes. It runs in a
-# home folder of its own through scripts/render-home-guard.sh, which kills it if it ever opens the real ~/.claude, ~/.gemini or ~/.codex. The rows are fed through
-# MusicController.receive and noteDenied directly; no script is sent to any app.
+# home folder of its own through scripts/render-home-guard.sh, which kills it if it ever opens the real ~/.claude, ~/.gemini or ~/.codex. The cards are drawn from
+# plain values and the pill through MusicController.receive: no script is sent to any app, and nothing is fetched.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/notchmeow-render-music.XXXXXX")"

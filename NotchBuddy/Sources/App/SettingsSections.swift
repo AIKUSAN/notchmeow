@@ -184,12 +184,12 @@ enum SettingsSections {
     static func services(state: AppState, controller: SettingsController, drafts: SettingsDrafts) -> [ServiceCardModel] {
         @ObservedObject var state = state
         func card(_ id: String, _ name: String, _ color: String, fields: [ServiceFieldModel], saved: Bool,
-                  help: String? = nil, filter: ServiceFilterModel? = nil) -> ServiceCardModel? {
+                  help: String? = nil, filter: ServiceFilterModel? = nil, switchLabel: String = "Show on the island") -> ServiceCardModel? {
             guard let pill = pills(state: state, ids: [id]).first else { return nil }
             let chip: String? = fields.isEmpty ? nil
                 : fields.contains { drafts.isDirty($0.id) } ? "Not saved"
                 : SettingsStatus.serviceChip(saved: saved)
-            return ServiceCardModel(id: id, name: name, color: color, chip: chip, pill: pill, fields: fields, help: help, filter: filter)
+            return ServiceCardModel(id: id, name: name, color: color, chip: chip, pill: pill, fields: fields, help: help, filter: filter, switchLabel: switchLabel)
         }
         func field(_ id: String, _ placeholder: String, secure: Bool = true) -> ServiceFieldModel {
             ServiceFieldModel(id: id, placeholder: placeholder, secure: secure)
@@ -217,7 +217,7 @@ enum SettingsSections {
             card("integration_notion", "Notion", "#E8E8E8", fields: [field("notion-api-key", "Integration token  (secret_…)")],
                  saved: drafts.isSaved("notion-api-key")),
             card("integration_music", "Music", "#FA2D48", fields: [], saved: false,
-                 help: "Shows what Apple Music or Spotify is playing. Nothing to enter."),
+                 help: "Shows what Apple Music or Spotify is playing. Nothing to enter.", switchLabel: "Also show music as a pill"),
         ].compactMap { $0 }
     }
 

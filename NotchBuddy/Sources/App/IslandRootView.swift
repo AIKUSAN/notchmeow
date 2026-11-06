@@ -578,7 +578,7 @@ struct IslandContentView: View {
                     // chat (prompt) is always flexible; mail is flexible only when active so
                     // it doesn't push the ZStack taller when inactive; the shelf and Projects likewise.
                     let tallOverview = v == .overview && (projects.panelShown || panelHeld)
-                    let isTall = v == .prompt || (v == .mail && active) || (v == .shelf && active) || (v == .projects && active) || tallOverview
+                    let isTall = v == .prompt || (v == .mail && active) || (v == .shelf && active) || (v == .projects && active) || tallOverview || (v == .music && active)
                     let anim: Animation = active
                         ? .spring(response: 0.4, dampingFraction: 0.8).delay(0.16)
                         : .easeIn(duration: 0.16)
@@ -629,6 +629,9 @@ struct IslandHeader: View {
                 })
                 TabButton(icon: "plus", view: .upload, state: state)
                 TabButton(icon: "folder.fill", view: .projects, state: state)
+                #if !APPSTORE
+                MusicNoteButton(state: state)
+                #endif
             }
             .padding(.leading, 14)
 

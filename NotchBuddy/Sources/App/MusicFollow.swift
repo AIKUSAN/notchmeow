@@ -144,8 +144,6 @@ struct MusicFollow: Equatable, Sendable {
 
     mutating func remove(_ app: MusicApp) { entries[app] = nil }
 
-    mutating func clear() { entries = [:] }
-
     /// Playing beats paused; between two playing (or two paused) apps, the newest order.
     var shown: MusicApp? {
         Self.newest(entries.filter { $0.value.playback == .playing })
@@ -172,6 +170,11 @@ struct MusicFollow: Equatable, Sendable {
         case .next: verb = "next track"
         case .previous: verb = app == .appleMusic ? "back track" : "previous track"
         }
+        return tell(verb, to: app)
+    }
+
+    /// One command to a running app: the script checks again on its own that the app runs, so it never launches it.
+    static func tell(_ verb: String, to app: MusicApp) -> String {
         let id = app.bundleId
         return """
         if application id "\(id)" is running then
@@ -206,22 +209,6 @@ struct MusicFollow: Equatable, Sendable {
         """
     }
 
-    // The words.
-
-    static func statusLine(shown: MusicApp?, playing: Bool, title: String?, denied: MusicApp?) -> String {
-        if let denied { return "\(denied.label): automation not allowed" }
-        guard let shown else { return "Not playing" }
-        guard playing else { return "\(shown.label) · Paused" }
-        let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown"
-        return "\(shown.label) · Playing · \(name)"
-    }
-
-    static func secondLine(artist: String?, app: MusicApp?) -> String? {
-        let name = artist.flatMap { $0.isEmpty ? nil : $0 }
-        if let name, let app { return "\(name) · \(app.label)" }
-        return name ?? app?.label
-    }
-
     /// A refusal shows only for the app it concerns: the shown one, or with nothing shown the last refusal.
     static func deniedToShow(denied: Set<MusicApp>, shown: MusicApp?, lastDenied: MusicApp?) -> MusicApp? {
         if let shown { return denied.contains(shown) ? shown : nil }
@@ -229,8 +216,8 @@ struct MusicFollow: Equatable, Sendable {
         return lastDenied
     }
 
-    /// Open shows the shown app; with nothing shown, Apple Music as it always did.
-    static func openApp(shown: MusicApp?) -> MusicApp { shown ?? .appleMusic }
+    /// Open shows the shown app; with nothing shown, the last app shown (memory only), else Apple Music as it always did.
+    static func openApp(shown: MusicApp?, lastShown: MusicApp? = nil) -> MusicApp { shown ?? lastShown ?? .appleMusic }
 
     /// The Automation grant is recorded only for an app that was running before its script and still is after it.
     static func grantRecorded(runningBefore: Bool, runningAfter: Bool) -> Bool { runningBefore && runningAfter }

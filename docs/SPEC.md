@@ -342,7 +342,7 @@ Fenêtre Réglages (SwiftUI), six pages dans l'ordre de la barre latérale. Chaq
   - **Local models** : les serveurs trouvés sur ce Mac ou sur le réseau, les serveurs ajoutés, Apple on-device, chacun avec son état et son interrupteur.
   - **Sidekick** : un interrupteur par sorte de note, l'exemple, **Quiet times** et **Today so far** (« Coming soon »), d'où viennent ses mots, les notes en sourdine.
   - **Companion** (onglet désormais affiché) : Humor, See my sessions, Conversations et What the AI saw last (voir « Le chat et le compagnon »).
-- **Services** (sans onglets) : une carte par service avec sa clé, son interrupteur « Show on the island » et son propre Save.
+- **Services** (sans onglets) : une carte par service avec sa clé, son interrupteur « Show on the island » (la carte Music : « Also show music as a pill ») et son propre Save.
 - **Cat** (onglets Look, Outfits, Personality, Agents' cats).
 - **Devices** (inchangé).
 

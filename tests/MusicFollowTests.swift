@@ -54,9 +54,6 @@ enum MusicFollowTests {
         f.remove(.appleMusic)
         CT.check("Apple Music quits: nothing", f.shown, nil)
         CT.check("no track", f.shownTrack, nil)
-        f.apply(.spotify, .playing, s)
-        f.clear()
-        CT.check("clear forgets both", f.entries.count, 0)
         var g = MusicFollow()
         g.apply(.spotify, .stopped, s)
         CT.check("a stop from an app never seen changes nothing", g.entries.count, 0)
@@ -74,14 +71,6 @@ enum MusicFollowTests {
             CT.checkTrue("\(app.label): state, name, artist, album", r.contains("set ps to player state as string") && r.contains("return {ps, n, ar, al}") && r.hasSuffix("end tell"))
         }
 
-        CT.section("the words")
-        CT.check("playing", MusicFollow.statusLine(shown: .spotify, playing: true, title: "S", denied: nil), "Spotify · Playing · S")
-        CT.check("playing, no title", MusicFollow.statusLine(shown: .appleMusic, playing: true, title: nil, denied: nil), "Apple Music · Playing · Unknown")
-        CT.check("paused", MusicFollow.statusLine(shown: .spotify, playing: false, title: "S", denied: nil), "Spotify · Paused")
-        CT.check("nothing", MusicFollow.statusLine(shown: nil, playing: false, title: nil, denied: nil), "Not playing")
-        CT.check("a refusal wins", MusicFollow.statusLine(shown: .spotify, playing: true, title: "S", denied: .spotify), "Spotify: automation not allowed")
-        CT.check("second line", [MusicFollow.secondLine(artist: "Sam", app: .spotify), MusicFollow.secondLine(artist: nil, app: .appleMusic), MusicFollow.secondLine(artist: "Sam", app: nil), MusicFollow.secondLine(artist: nil, app: nil)], ["Sam · Spotify", "Apple Music", "Sam", nil])
-
         CT.section("a refusal shows only for the app it concerns")
         CT.check("the shown app refused", MusicFollow.deniedToShow(denied: [.spotify], shown: .spotify, lastDenied: .spotify), .spotify)
         CT.check("the other app refused: nothing", MusicFollow.deniedToShow(denied: [.spotify], shown: .appleMusic, lastDenied: .spotify), nil)
@@ -97,8 +86,9 @@ enum MusicFollowTests {
         CT.check("and no track", p.shownTrack, nil)
         CT.checkTrue("and nothing plays", !p.isPlaying)
 
-        CT.section("Open shows the shown app; with nothing shown, Apple Music as today")
-        CT.check("Open: the shown app, else Apple Music", [MusicFollow.openApp(shown: .spotify), MusicFollow.openApp(shown: .appleMusic), MusicFollow.openApp(shown: nil)], [.spotify, .appleMusic, .appleMusic])
+        CT.section("Open shows the shown app; with nothing shown, the last app shown, else Apple Music as before")
+        CT.check("Open: the shown app, else the last shown, else Apple Music", [MusicFollow.openApp(shown: .spotify, lastShown: .appleMusic), MusicFollow.openApp(shown: .appleMusic), MusicFollow.openApp(shown: nil, lastShown: .spotify), MusicFollow.openApp(shown: nil, lastShown: nil)], [.spotify, .appleMusic, .spotify, .appleMusic])
+        CT.check("a command to a running app", MusicFollow.tell("next track", to: .spotify), "if application id \"com.spotify.client\" is running then\n    tell application id \"com.spotify.client\" to next track\nend if")
 
         CT.section("the Automation grant is recorded only for an app that was running before and after")
         CT.check("running before and after", MusicFollow.grantRecorded(runningBefore: true, runningAfter: true), true)

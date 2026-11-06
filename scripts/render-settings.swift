@@ -214,9 +214,10 @@ enum SettingsSamples {
             if keys.contains(where: { dirty.contains($0) }) { return "Not saved" }
             return keys.isEmpty ? nil : SettingsStatus.serviceChip(saved: keys.contains(where: { saved.contains($0) }))
         }
-        func card(_ id: String, _ name: String, _ color: String, fields: [ServiceFieldModel], help: String? = nil, filter: ServiceFilterModel? = nil) -> ServiceCardModel {
+        func card(_ id: String, _ name: String, _ color: String, fields: [ServiceFieldModel], help: String? = nil, filter: ServiceFilterModel? = nil,
+                  switchLabel: String = "Show on the island") -> ServiceCardModel {
             ServiceCardModel(id: id, name: name, color: color, chip: chip(fields.map(\.id)), pill: pill(id, name, color),
-                             fields: fields, help: help, filter: filter)
+                             fields: fields, help: help, filter: filter, switchLabel: switchLabel)
         }
         func field(_ id: String, _ placeholder: String, secure: Bool = true) -> ServiceFieldModel {
             ServiceFieldModel(id: id, placeholder: placeholder, secure: secure)
@@ -233,7 +234,7 @@ enum SettingsSamples {
             card("integration_calcom", "Cal.com", "#C9956A", fields: [field("calcom-api-key", "API key  (cal_live_…)")]),
             card("integration_notion", "Notion", "#8C8C8C", fields: [field("notion-api-key", "Integration token  (secret_…)")]),
         ]
-        cards.append(card("integration_music", "Music", "#FA2D48", fields: [], help: "Shows what Apple Music or Spotify is playing. Nothing to enter."))
+        cards.append(card("integration_music", "Music", "#FA2D48", fields: [], help: "Shows what Apple Music or Spotify is playing. Nothing to enter.", switchLabel: "Also show music as a pill"))
         let offered = Set(PillCatalog.available.map(\.id))
         return ServicesSettingsPage(
             cards: cards.filter { offered.contains($0.id) }, text: { id in .constant(texts[id] ?? "") }, dirty: { dirty.contains($0) },
