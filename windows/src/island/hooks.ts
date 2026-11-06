@@ -9,13 +9,14 @@ import { Sound } from "../core/sound";
 import { State } from "../core/state";
 import { toolState } from "../cat/base.ts";
 import { agentColor, agentPillName } from "../core/pills.ts";
-import { isClaudeDesktopTag } from "../core/openagent.ts";
+import { cardlessClaudeAppHost, isClaudeDesktopTag } from "../core/openagent.ts";
 import { FOREGROUND_WAIT_MS, focusEnabled, focusSessionKey, stepBackOrNone } from "../core/focusaware.ts";
 import type { FocusMark } from "../core/focusaware.ts";
 import { Hub } from "../sidekick/hub.ts";
 import { kittenEventOf } from "./subagents.ts";
 import { StopTimers } from "./stoptimers.ts";
 import { approvalTarget, lastPathComponent, stepLabel } from "../core/steps.ts";
+import { ExpiredIds } from "../core/expiredids.ts";
 import type { Island } from "./island";
 
 const CLAUDE_ID = "integration_claude";
@@ -28,6 +29,9 @@ const chatTimeouts = new Map<string, number>();
 
 /** The return to idle that Stop arms, per pill: the next turn cancels it, or it would flip the pill to idle in the middle of that turn. */
 const stopTimers = new StopTimers();
+
+/** The requests Rust gave up on (`approval-expired`): a card for one of them, built after the expiry, would wait for a decision nobody can give (B8 fix round). */
+const expiredApprovals = new ExpiredIds();
 
 /** The part of a hook event the island reads (the relay forwards the whole JSON). */
 export interface HookPayload {
@@ -82,6 +86,30 @@ function clearSession() {
 
 export function registerHookHandlers(island: Island) {
   void onEvent<HookPayload>("hook", (payload) => takeHook(island, payload));
+  // Rust stopped waiting for a request with no decision (the ack missed, its 108 s, a decline, or the relay hung up because the agent took the answer in its own app):
+  // a card still up for that request would be lying (B8; upstream F5, #857).
+  void onEvent<string>("approval-expired", (requestId) => {
+    // It can arrive before the card is built (takeHook waits for the foreground app first): the id is kept, so that card never shows.
+    expiredApprovals.remember(requestId);
+    if (State.pendingApproval?.requestId !== requestId) return;
+    dropPendingCard(island);
+  });
+}
+
+/** The waiting card goes with no decision: its 110 s ran out, or Rust stopped waiting for it (`approval-expired`). Its pill goes back to working. */
+function dropPendingCard(island: Island) {
+  if (pendingTimeout != null) window.clearTimeout(pendingTimeout);
+  pendingTimeout = null;
+  if (!State.pendingApproval) return;
+  State.subagentApprovalOver(State.pendingApproval);
+  State.pendingApproval = null;
+  State.isPinned = false;
+  island.dropPin();
+  State.updateTask(CLAUDE_ID, "working");
+  State.setPillBadge(CLAUDE_ID, null);
+  if (State.view === "approval") island.setView(State.defaultView());
+  resurfaceChatApproval(island);
+  State.notify();
 }
 
 /** The pin was made by a chat's card (the island was not pinned before it): only such a pin is released with the card. */
@@ -264,9 +292,9 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
   Hub.sk?.hook(payload);
   // Every hook event the island takes starts the tuck-away count again (the place of AppState.touchPill on the Mac).
   island.agentActivity();
-  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request answered "ask" below, or one the one card turns away, still counts as waiting. Memory only.
-  // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn).
-  State.projects.hook(payload, stepBack?.host);
+  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back or that the one-card rule declines still counts as waiting. Memory only.
+  // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn). A Claude app request that gets no card (AskUserQuestion, or another request's card is pending) is one too (B8).
+  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));
 
   const name = payload.hook_event_name ?? "";
   const cwd = payload.cwd ?? "";
@@ -414,16 +442,21 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       break;
 
     case "PermissionRequest": {
+      // Rust already gave up on this request (its expiry came first): no card, and no decline, since Rust has finished it.
+      if (payload.request_id && expiredApprovals.has(payload.request_id)) break;
       // Focus awareness: the session's app is in front, so its own prompt is the place to answer. Declined at once (the agent asks there): no card, no sound, nothing opens.
       if (stepBack) {
         if (payload.request_id) void Bridge.approvalDecline(payload.request_id);
         break;
       }
-      // External agents do not get an approval card — showing one would look like
-      // a Claude Code request. Decline immediately so the agent re-asks in its
-      // terminal. Approval support for other agents will come with Codex support.
-      // A session from the Claude app is declined the same way: its approvals stay in that app.
-      if (isExternalAgent || fromClaudeApp) {
+      // A tagged agent's hook cannot take a decision from the notch (Gemini CLI and Antigravity fire on every tool call): decline at once, so it asks in its own app.
+      // A session from the Claude app is Claude Code: it gets its card like any other (B8; the relay prints the decision for it as for Claude Code).
+      if (isExternalAgent) {
+        if (payload.request_id) void Bridge.approvalDecline(payload.request_id);
+        break;
+      }
+      // AskUserQuestion is no permission to grant, and there is no question card here (no --ask hook): hand it back, as the Mac does (B8).
+      if (payload.tool_name === "AskUserQuestion") {
         if (payload.request_id) void Bridge.approvalDecline(payload.request_id);
         break;
       }
@@ -450,6 +483,8 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
         command: approvalTarget(tool, input),
         ...(typeof payload.agent_id === "string" && payload.agent_id ? { agentId: payload.agent_id } : {}),
         ...(why ? { target: why.target, risk: why.risk, line: why.line } : {}),
+        // The Sidekick's ledger files a Claude app session under its tag's pill (sidekick-core agentIdOf): the click is recorded there (B8).
+        ...(fromClaudeApp ? { ledgerAgent: "agent_claude-desktop" } : {}),
       };
       // The relay's short ack window closes in 800 ms; everything below this
       // line is synchronous, so the card really is up by the time it lands.
@@ -470,19 +505,7 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       if (why?.risk === "high" && !State.desktopNotchEmpty) island.emote("surprised");
       // NotchMeow answers within 108 s or not at all; after that the terminal has
       // taken over and the card would be lying.
-      pendingTimeout = window.setTimeout(() => {
-        pendingTimeout = null;
-        if (!State.pendingApproval) return;
-        State.subagentApprovalOver(State.pendingApproval);
-        State.pendingApproval = null;
-        State.isPinned = false;
-        island.dropPin();
-        State.updateTask(CLAUDE_ID, "working");
-        State.setPillBadge(CLAUDE_ID, null);
-        if (State.view === "approval") island.setView(State.defaultView());
-        resurfaceChatApproval(island);
-        State.notify();
-      }, 110_000);
+      pendingTimeout = window.setTimeout(() => dropPendingCard(island), 110_000);
       break;
     }
 

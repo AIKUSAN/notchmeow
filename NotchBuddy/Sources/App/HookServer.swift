@@ -41,6 +41,7 @@ final class HookServer: @unchecked Sendable {
     private var pendingApprovalFD: Int32 = -1         // held open while user decides
     private var approvalFDSource: (any DispatchSourceRead)? = nil  // monitors pendingApprovalFD
     private var pendingQuestionFD: Int32 = -1         // held open while user answers AskUserQuestion
+    private var questionRequestNo: UInt64 = 0         // one per question request: its 120 s timer checks it, since an fd number is reused by the next connection
     private var questionFDSource: (any DispatchSourceRead)? = nil  // monitors pendingQuestionFD
     private var focusBeforeQuestion: String? = nil    // saved focus to restore after question
     private var activeSessionId: String? = nil        // current Claude Code session
@@ -174,7 +175,7 @@ final class HookServer: @unchecked Sendable {
         }
     }
 
-    /// Called by QuestionView "Reply in terminal" button.
+    /// Called by QuestionView's reply link ("Reply in terminal", or "Reply in Claude App" for a Claude app session).
     @MainActor
     func sendQuestionAsk() {
         let fd = pendingQuestionFD
@@ -652,7 +653,8 @@ final class HookServer: @unchecked Sendable {
         // The Projects registry counts the request before it is answered "ask" just below, a Claude App request included (Projects, P-mac).
         // Focus awareness: the session's app is in front, so its own prompt is the place to answer (FocusAwareApp); Projects counts it as "Waiting in <host>".
         let stepped = FocusAwareApp.stepBack(payload: payload, route: route, kind: (payload["tool_name"] as? String) == "AskUserQuestion" ? .question : .permission)
-        let waitIn = stepped?.host
+        // A Claude app request handed back without a card (an AskUserQuestion) waits in the app too: HookOrigin.cardlessWaitHost names it.
+        let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload["tool_name"] as? String ?? "")
         ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
         if stepped != nil {   // "ask" at once, no card, no sound
             Task.detached { [weak self] in
@@ -661,7 +663,7 @@ final class HookServer: @unchecked Sendable {
             }
             return
         }
-        // A Claude Code session from the Claude app keeps its approvals in that app: "ask" at once, as a tagged agent's (HookOrigin.answersAskAtOnce).
+        // A tagged agent's request is answered "ask" at once: its hook cannot take a decision from the notch (HookOrigin.answersAskAtOnce). A Claude app session gets its card (B8).
         if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -672,9 +674,9 @@ final class HookServer: @unchecked Sendable {
 
         // Determine which workspace pill owns the request.
         let pillId = HookOrigin.pillId(route)
-        let host = HookOrigin.hostName(pillId: pillId, termProgram: termProgram, bundleId: bundleId)
+        let host = HookOrigin.requestHost(rawAgent: rawAgent, pillId: pillId, termProgram: termProgram, bundleId: bundleId)
         // The session's app, as processEvent notes it for Claude Code's other events: the pill's tap finds it even when this request is the session's first event.
-        if pillId == "integration_claude" { state.noteHost(pillId, session: sessionId, HookOrigin.terminalBundleId(termProgram: termProgram, bundleId: bundleId)) }
+        if pillId == "integration_claude" { state.noteHost(pillId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }
 
         state.touchPill(pillId)
         let tool = payload["tool_name"] as? String ?? "Tool"
@@ -721,7 +723,7 @@ final class HookServer: @unchecked Sendable {
         let why = SidekickExplain.explain(agent: pillId, tool: tool, input: toolInput, cwd: cwd, home: Sidekick.realHome)
         state.pendingApproval = ApprovalInfo(sessionId: sessionId, tool: tool,
                                               command: command, inputKey: inputKey, pillId: pillId, subagentId: askedBy, host: host,
-                                              target: why.target, risk: why.risk, line: why.line)
+                                              target: why.target, risk: why.risk, line: why.line, ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))
         state.isPinned = true
         SoundEngine.shared.play("approval")
 
@@ -746,9 +748,11 @@ final class HookServer: @unchecked Sendable {
 
         // 115s safety timeout — show a note and cancel without sending a decision.
         // nm-hook reads EOF from the cancel handler's close and exits; Claude Code / Codex re-asks.
+        // The fd number alone is not enough: a finished request's fd is reused by the next connection, so the timer also needs this request's token.
         let captured = fd
+        let token = state.pendingApproval?.token
         DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in
-            guard let self, self.pendingApprovalFD == captured else { return }
+            guard let self, let token, self.pendingApprovalFD == captured, AppState.shared.pendingApproval?.token == token else { return }
             self.dismissApprovalCard(note: HookOrigin.note(host: host, stillWaiting: true))
         }
     }
@@ -783,7 +787,7 @@ final class HookServer: @unchecked Sendable {
 
         let state = AppState.shared
         let pillId = state.pendingApproval?.pillId ?? "integration_claude"
-        if let asked = state.pendingApproval { Sidekick.shared.approvalAnswered(agentId: asked.pillId, sessionId: asked.sessionId) }   // the user's click, for the ledger
+        if let asked = state.pendingApproval { Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId) }   // the user's click, for the ledger, under the ledger's own key
         resolveApprovalKitten(state.pendingApproval)
         state.pendingApproval = nil
         state.isPinned = false
@@ -979,7 +983,7 @@ final class HookServer: @unchecked Sendable {
             }
             return
         }
-        // A question from the Claude app is answered "ask" at once too (HookOrigin.answersAskAtOnce): the app asks it.
+        // A stray question from a tagged agent is answered "ask" at once too (HookOrigin.answersAskAtOnce). A Claude app session's question gets its card (B8).
         if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -1002,8 +1006,10 @@ final class HookServer: @unchecked Sendable {
             }
         }
         pendingQuestionFD = fd
+        questionRequestNo &+= 1
         activeSessionId = sessionId
         state.questionPillId = pillId
+        state.questionReplyLink = HookOrigin.replyLink(rawAgent: rawAgent)
         state.questionSessionId = sessionId
 
         upsertWorkspaceTask(id: pillId, projectName: projectName, cwd: cwd)
@@ -1025,9 +1031,11 @@ final class HookServer: @unchecked Sendable {
         source.resume()
         questionFDSource = source
 
+        // The fd number alone is not enough (a finished question's fd is reused by the next connection): the timer also needs this question's number.
         let captured = fd
+        let requestNo = questionRequestNo
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
-            guard let self, self.pendingQuestionFD == captured else { return }
+            guard let self, self.pendingQuestionFD == captured, self.questionRequestNo == requestNo else { return }
             // Send "ask" so nm-hook exits cleanly; Claude Code re-asks in terminal.
             let askFD = self.pendingQuestionFD
             self.pendingQuestionFD = -1
@@ -2018,6 +2026,9 @@ def main():
         if tool != 'AskUserQuestion':
             return  # Not an AskUserQuestion invocation — exit cleanly (no output)
         payload['nm_kind'] = 'ask_user_question'
+        # A question from a Claude Code session in the Claude desktop app is tagged as the other events are (B8), so the app knows its host.
+        if not payload.get('nm_agent') and os.environ.get('CLAUDE_CODE_ENTRYPOINT') == 'claude-desktop':
+            payload['nm_agent'] = 'claude-desktop'
         env = os.environ
         payload.setdefault('term_program', env.get('TERM_PROGRAM', ''))
         payload.setdefault('iterm_session_id', env.get('ITERM_SESSION_ID', ''))
@@ -2294,6 +2305,9 @@ def main():
         if tool != 'AskUserQuestion':
             return  # Not an AskUserQuestion invocation — exit cleanly (no output)
         payload['nm_kind'] = 'ask_user_question'
+        # A question from a Claude Code session in the Claude desktop app is tagged as the other events are (B8), so the app knows its host.
+        if not payload.get('nm_agent') and os.environ.get('CLAUDE_CODE_ENTRYPOINT') == 'claude-desktop':
+            payload['nm_agent'] = 'claude-desktop'
         env = os.environ
         payload.setdefault('term_program', env.get('TERM_PROGRAM', ''))
         payload.setdefault('iterm_session_id', env.get('ITERM_SESSION_ID', ''))

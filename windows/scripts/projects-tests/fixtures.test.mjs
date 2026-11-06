@@ -30,7 +30,7 @@ test("event-cases.json", () => {
 test("registry-cases.json: every step is a payload or a view, every view, the notes, the presentation and the caps", () => {
   const f = load("registry-cases.json");
   let payloads = 0, views = 0;
-  for (const c of rows(f, "cases", 31)) {
+  for (const c of rows(f, "cases", 32)) {
     let reg = P.emptyRegistry(c.home);
     for (const s of c.steps) {
       assert.notEqual("payload" in s, "view" in s, `${c.name}: a step is a payload or a view`);
@@ -41,7 +41,7 @@ test("registry-cases.json: every step is a payload or a view, every view, the no
       if (s.notes) assert.deepEqual(view.projects.flatMap((p) => p.sessions).filter((r) => r.note !== "").map((r) => `${r.label}:${r.note}`), s.notes, c.name);
     }
   }
-  assert.deepEqual([payloads, views], [103, 52]);
+  assert.deepEqual([payloads, views], [105, 54]);
   for (const c of rows(f, "presentation", 7)) {
     let reg = P.emptyRegistry(c.home);
     for (const s of c.payloads) reg = P.registryApply(reg, P.projectEventFrom(s.payload, s.at));

@@ -289,7 +289,7 @@ export class Island {
         if (!req) return;
         Sound.play(d === "deny" ? "blip" : "approve");
         void Bridge.approvalDecision(req.requestId, d);
-        Hub.sk?.approvalAnswered(req.pillId, req.sessionId);
+        Hub.sk?.approvalAnswered(req.ledgerAgent ?? req.pillId, req.sessionId);
         State.subagentApprovalOver(req);
         State.pendingApproval = null;
         State.isPinned = false;

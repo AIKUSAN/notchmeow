@@ -17,7 +17,8 @@ enum HookOrigin {
 
     /// Claude Code sessions started from the Claude desktop app (its Code tab) set `CLAUDE_CODE_ENTRYPOINT=claude-desktop` and run in no terminal. The relay tags them with this agent name
     /// when no `--agent` was given. The tag only says that the session runs in the Claude app: the session belongs to the Claude Code pill (`integration_claude`), its host is the
-    /// Claude app (`desktopBundleId`, which the pill's button opens), and its permission requests and questions stay in that app. `desktopPill` is a frozen ID that no event reaches.
+    /// Claude app (`desktopBundleId`, which the pill's button opens), and its permission requests and questions get the notch's cards (B8; before B8 they were answered "ask"). `desktopPill`
+    /// is a frozen ID that no event reaches as a pill; the Sidekick's ledger still files the session under it (`ledgerAgent`).
     static let desktopTag = "claude-desktop"
     static let desktopPill = "agent_claude-desktop"
     static let desktopBundleId = "com.anthropic.claudefordesktop"
@@ -103,10 +104,30 @@ enum HookOrigin {
     /// Whether a session's host is the Claude app: its finished card offers "Open Claude" and its tap opens that app (AgentTarget).
     static func isClaudeAppHost(_ host: TapHost?) -> Bool { host == .app(desktopBundleId) }
 
-    /// Whether a request is answered "ask" at once, with no card: a tagged agent's, and a Claude Code session from the Claude app's (its approvals and questions stay in the app).
+    /// Whether a request is answered "ask" at once, with no card: a tagged agent's, whose hook cannot take a decision from the notch (Gemini CLI, Antigravity and the rest fire on
+    /// every tool call). A Claude Code session from the Claude app is Claude Code: its permission requests and questions get their cards like any other session's (B8). `rawAgent` stays
+    /// in the signature so the two call sites in HookServer, and the pins that read them, are unchanged.
     static func answersAskAtOnce(route: Route, rawAgent: String) -> Bool {
         if case .external = route { return true }
-        return isDesktop(rawAgent: rawAgent)
+        return false
+    }
+
+    /// Where a request's session runs, for its card's notes ("Handled in …", "Still waiting in …"): the Claude app for a session from it, whatever terminal the relay saw, else `hostName`.
+    static func requestHost(rawAgent: String, pillId: String, termProgram: String, bundleId: String) -> String {
+        hostName(pillId: isDesktop(rawAgent: rawAgent) ? desktopPill : pillId, termProgram: termProgram, bundleId: bundleId)
+    }
+
+    /// The question card's link that hands the question back: "Reply in Claude App" for a session from the Claude app, else "Reply in terminal" as it always was (B8, owner decision 6).
+    static func replyLink(rawAgent: String) -> String { isDesktop(rawAgent: rawAgent) ? "Reply in Claude App" : "Reply in terminal" }
+
+    /// The pill the Sidekick's ledger files a session under, when it is not the card's pill: a Claude app session is `agent_claude-desktop` there (sidekick-core.js `agentIdOf`), nil otherwise.
+    static func ledgerAgent(rawAgent: String) -> String? { isDesktop(rawAgent: rawAgent) ? desktopPill : nil }
+
+    /// The host a Claude app request's Projects wait names when the request gets no card: an AskUserQuestion from the app is handed back at once, so Projects counts it
+    /// as in-app ("Waiting in Claude App", 10 min), not as a card's wait. nil for every other request (its step-back's host, or the card wait, is the feed's).
+    static func cardlessWaitHost(rawAgent: String, tool: String) -> String? {
+        guard isDesktop(rawAgent: rawAgent), tool == "AskUserQuestion" else { return nil }
+        return hostName(pillId: desktopPill, termProgram: "", bundleId: "")
     }
 
     /// The host the pill's tap brings forward. The session is the open card's on this pill, else the pill's current one (the last session that sent it an event).

@@ -97,16 +97,16 @@ test("handleHook takes the stepBack mark, ends the session's marks before the fe
   const chat = hooks.indexOf("handleChatHook(island, payload);");
   const end = hooks.indexOf("State.endFocusMarks(");
   assert.ok(chat > 0 && chat < end && end < hooks.indexOf("Hub.sk?.hook(payload);"), "after the chat's route, before the Sidekick's feed");
-  assert.equal(hooks.split("State.projects.hook(payload, stepBack?.host);").length - 1, 1, "the Projects feed, once, with the step-back's host");
+  assert.equal(hooks.split("State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));").length - 1, 1, "the Projects feed, once, with the step-back's host or the card-less Claude App word");
   assert.equal(hooks.split("  State.projects.hook(").length - 1, 1, "and no other spelling of the feed");
-  assert.ok(hooks.indexOf("  State.projects.hook(payload, stepBack?.host);") > hooks.indexOf("  Hub.sk?.hook(payload);"), "after the Sidekick's feed");
+  assert.ok(hooks.indexOf("  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));") > hooks.indexOf("  Hub.sk?.hook(payload);"), "after the Sidekick's feed");
 });
 
 test("the PermissionRequest case declines a stepped-back request first, with nothing shown, played, badged, pinned or stored", () => {
   const at = hooks.indexOf('case "PermissionRequest": {');
   assert.ok(at > 0, "the case is in handleHook");
   const stepAt = hooks.indexOf("if (stepBack) {", at);
-  const externalAt = hooks.indexOf("if (isExternalAgent || fromClaudeApp) {", at);
+  const externalAt = hooks.indexOf("if (isExternalAgent) {", at);
   assert.ok(stepAt > at && stepAt < externalAt, "the step-back block comes before the external-agent decline");
   const block = hooks.slice(stepAt, externalAt);
   assert.match(block, /if \(payload\.request_id\) void Bridge\.approvalDecline\(payload\.request_id\);/);

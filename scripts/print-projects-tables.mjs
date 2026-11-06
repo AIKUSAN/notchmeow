@@ -28,7 +28,7 @@ const numbers = [
   ['A session with no event for', `${P.DIM_MS / 60000} min`, 'is dimmed'],
   ['A session with no event for', `${P.REMOVE_MS / 3600000} h`, 'leaves the notch'],
   ['A finished session shows finished for', `${P.FINISHED_MS / 1000} s`, 'then idle'],
-  ['A Claude App waiting mark ends by itself after', `${P.APP_WAIT_MS / 60000} min`, `shows "${P.APP_WAIT_LABEL}"`],
+  ['A stepped-back wait ends by itself after', `${P.APP_WAIT_MS / 60000} min`, `shows "${P.APP_WAIT_LABEL}"`],
   ['A notch card approval mark ends after', `${P.CARD_APPROVAL_MS / 1000} s`, 'the PermissionRequest hook\'s wait'],
   ['A notch card question mark ends after', `${P.CARD_QUESTION_MS / 1000} s`, 'the question hook\'s wait'],
   ['The peek opens after the pointer rests for', `${P.PEEK_DWELL_MS / 1000} s`, ''],
@@ -49,7 +49,7 @@ head('2. A session as it ages');
 const kinds = [
   ['working', { run: 'working', lastAt: T, finishedAt: 0, pending: [] }],
   ['finished', { run: 'finished', lastAt: T, finishedAt: T, pending: [] }],
-  ['Claude App ask', { run: 'working', lastAt: T, finishedAt: 0, pending: [{ by: '', kind: 'approval', at: T, inApp: true }] }],
+  ['stepped-back ask', { run: 'working', lastAt: T, finishedAt: 0, pending: [{ by: '', kind: 'approval', at: T, inApp: true }] }],
   ['card approval', { run: 'working', lastAt: T, finishedAt: 0, pending: [{ by: '', kind: 'approval', at: T, inApp: false }] }],
 ];
 const times = [0, 5100, 5200, 120000, 599000, 600000, 1799000, 1800000, 7199000, 7200000];

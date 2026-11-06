@@ -41,7 +41,7 @@ Every object is returned with its keys in the order written. Each export below n
 | `DIM_MS` | `1800000` (30 min) | A session quiet this long is dimmed. |
 | `REMOVE_MS` | `7200000` (2 h) | A session quiet this long leaves the registry and the view. |
 | `FINISHED_MS` | `5200` | `finished` shows this long after a stop. |
-| `APP_WAIT_MS` | `600000` (10 min) | A Claude App wait, or a stepped-back wait, ends by itself after this. |
+| `APP_WAIT_MS` | `600000` (10 min) | A stepped-back wait (a Claude App session's included, when it steps back) ends by itself after this. A Claude App ask on a notch card is a card wait (B8, 2026-11-05). |
 | `CARD_APPROVAL_MS` | `120000` (120 s) | A notch card's approval ends by itself (the PermissionRequest hook's `timeout: 120`). |
 | `CARD_QUESTION_MS` | `130000` (130 s) | A notch card's question ends by itself (the `--ask` hook's `timeout: 130`). |
 | `PEEK_DWELL_MS` | `400` | The peek opens after the pointer rests this long. |
@@ -53,7 +53,7 @@ Every object is returned with its keys in the order written. Each export below n
 | `PROJECT_CATS_MAX` | `256` | Stored project cats. |
 | `CWD_MAX_BYTES` | `4096` | A `cwd` longer than this in UTF-8 bytes reads as none. |
 | `PENDING_MAX` | `16` | Open asks kept per session (the newest). |
-| `APP_WAIT_LABEL` | `'Waiting in Claude App'` | The label of a Claude App wait (and of a wait with no host). |
+| `APP_WAIT_LABEL` | `'Waiting in Claude App'` | The label of a stepped-back Claude App wait (and of a stepped-back wait with no host). A Claude App card wait has no note. |
 | `HOME_NAME` | `'Home'` | The name of the home folder's project. |
 | `STATES` | `['approval','question','working','finished','idle']` | The state words, most urgent first. |
 | `CAT_IDS` | the 16 cat IDs in cat-core's order | Frozen: stored in settings. |
@@ -105,7 +105,7 @@ The event names:
 | `SubagentStop` | `subStop` |
 | `SessionEnd` | `end` |
 
-`claude-desktop` is Claude Code with `fromApp` set. `waitIn` (the optional third argument) is the host a session steps back to, as text: a name cut to 32 code points, `''` when absent, blank or not text. `stepped` is true when the raw `waitIn` is a non-blank text, even when its host cleans to nothing (SF6: an invisible-only or a slash-only host is still a stepped-back wait, labelled `Waiting in Claude App`). Both are `''` and false for a Claude App event and for `kind: 'other'`.
+`claude-desktop` is Claude Code with `fromApp` set. `waitIn` (the optional third argument) is the host a session steps back to, as text: a name cut to 32 code points, `''` when absent, blank or not text. `stepped` is true when the raw `waitIn` is a non-blank text, even when its host cleans to nothing (SF6: an invisible-only or a slash-only host is still a stepped-back wait, labelled `Waiting in Claude App`). A Claude App event keeps its `waitIn` and `stepped` the same way (B8, 2026-11-05: a Claude App ask is in-app only when stepped back). Both are `''` and false for `kind: 'other'`.
 
 ### `emptyRegistry(home) -> {version, home, sessions, otherAgentSeen, nextSeq}`  (`registry-cases.json`)
 
@@ -117,7 +117,7 @@ A new registry; the input is never changed. It prunes first (2 h quiet sessions 
 
 - `prompt`: working; pending asks are cleared.
 - `preTool`, `tool`: working; the pending ask of that asker (the main agent, or one subagent) ends. Parallel tools of one asker end the same entry (one ask at most per asker); another asker's ask stays open. This is the spec's per-asker rule (SF5), not 'every ask of the session'.
-- `approval`, `question`: working; the asker's pending ask is replaced. An ask whose raw `waitIn` is a non-blank text (`stepped`) is a stepped-back wait: `inApp` is true, so it ends at `APP_WAIT_MS` and never at a card's wait. A Claude App event is `inApp` too. A session keeps its newest `PENDING_MAX` (16) open asks: a 17th pushed drops the oldest.
+- `approval`, `question`: working; the asker's pending ask is replaced. An ask whose raw `waitIn` is a non-blank text (`stepped`) is a stepped-back wait: `inApp` is true, so it ends at `APP_WAIT_MS` and never at a card's wait. A Claude App ask is `inApp` only when stepped back (B8, 2026-11-05); with no `waitIn` it is a card wait, 120 s for an approval and 130 s for a question, as a terminal session's is. A session keeps its newest `PENDING_MAX` (16) open asks: a 17th pushed drops the oldest.
 - `stop`: finished (`finishedAt` set); pending asks and subagents cleared.
 - `halt`: idle (`StopFailure` and `Interrupt` end work as `idle`, not `finished`); pending asks and subagents cleared.
 - `subStart`: a subagent is added (at most 8; the oldest start goes) or its type is kept up to date.
@@ -144,14 +144,14 @@ A step as the notch shows it: invisible characters become spaces; a word that ho
 
 ### `waitLabel(host) -> text`  (`view.test.mjs`)
 
-`Waiting in <host>`, the host cleaned as a name (invisible characters, `/` and `\` out, spaces trimmed, at most 60 code points). `APP_WAIT_LABEL` (`Waiting in Claude App`) when the host is blank. It is the one wording for a Claude App wait and for a stepped-back wait (focus awareness, call A).
+`Waiting in <host>`, the host cleaned as a name (invisible characters, `/` and `\` out, spaces trimmed, at most 60 code points). `APP_WAIT_LABEL` (`Waiting in Claude App`) when the host is blank. It is the one wording for a stepped-back Claude App wait and for any other stepped-back wait (focus awareness, call A).
 
 ### `projectsView(registry, now, opts?) -> {projects, waiting, sessionCount, otherAgentSeen}`  (`registry-cases.json`)
 
 The notch's view at `now` (designed, not yet built: the rule is built and tested now, the views come with P-mac and P-tauri). The registry is not changed. `opts.steps` maps a session id to its step text; `opts.projectCats` and `opts.mainCat` pick a project's cat (`projectCatOf`). Sessions that are gone are left out. A `now` that is not a number reads the newest `lastAt` of the registry (SF4). The fields:
 
 - `projects` (in pill order, see `projectOrder`): each `{id, name, catKey, cat, state, dim, waiting, sessionCount, lastAt, agoMin, step, host, sessions}`. `state` is the most urgent of its sessions' states; `dim` is true only when every session is dim; `waiting` counts its sessions in an approval or a question; `step` and `host` are those of its newest session; `agoMin` is whole minutes since `lastAt`.
-- Each project's `sessions` (the order of `sessionOrder`): `{id, role, label, state, dim, waitingInApp, note, step, host, lastAt, agoMin, subagents}`. `note` is `waitLabel` of the newest live in-app wait, so a Claude App session reads `Waiting in Claude App` and a stepped-back one reads `Waiting in <host>`.
+- Each project's `sessions` (the order of `sessionOrder`): `{id, role, label, state, dim, waitingInApp, note, step, host, lastAt, agoMin, subagents}`. `note` is `waitLabel` of the newest live in-app (stepped-back) wait: a stepped-back Claude App wait reads `Waiting in Claude App`, another stepped-back one reads `Waiting in <host>`, and a Claude App card wait has no note (B8, 2026-11-05).
 - Each subagent `{id, type, state}`: `approval` when its live ask is open, else `working`; a subagent with no event for 10 min is not shown.
 - `waiting` (top level) is the sum of the projects' `waiting`. `sessionCount` counts the live sessions. `otherAgentSeen` is the registry's flag.
 - The big card is not the first project in the list. Its fields are not the card's: `bigCardOf` decides which project the card shows.
@@ -196,10 +196,10 @@ Each is pinned by the case named in brackets.
 - Colliding names: the parent folder, then ` · 2`, ` · 3` in first-seen order. Names lose control and invisible characters and are cut at 60 code points; an empty name is `Session`. Ruling (2026-10-17): a collision label keeps its whole suffix (` — parent`, then ` · k`); the folder-name part is cut first so the label fits. [`project-cases`, collision names]
 - The home folder (owner, 2026-10-17): its own project `Home`, never a root another session joins; a worktree of a repository at the home folder joins Home. Home is never numbered; another folder named `Home` shows its parent folder, and a root named `Home` with no parent folder shows `Home · 2` while the home project is there. With no home given (empty) the plain rule applies; the apps always give it. [`project-cases`, the home folder]
 - Roles: mains are numbered among live sessions in start order (`main`, `main · 2`); two sessions in one worktree are `name`, `name · 2`. [`project-cases`, roles]
-- Waiting is kept per asker (the main agent or one subagent). A tool event ends only its own asker's ask; `UserPromptSubmit`, `Stop`, `StopFailure`, `Interrupt` and `SessionEnd` end all of them. An ask also ends by itself (rule 4): after 10 min from the Claude App or from a stepped-back wait; otherwise after 120 s for an approval and 130 s for a question, the installed hooks' own waits. Every non-App question counts as a card's, a question notification included. A subagent whose ask ended so shows `working`. The session then shows what its run says (usually `working` until 10 min quiet). [`state-cases`, `registry-cases`]
+- Waiting is kept per asker (the main agent or one subagent). A tool event ends only its own asker's ask; `UserPromptSubmit`, `Stop`, `StopFailure`, `Interrupt` and `SessionEnd` end all of them. An ask also ends by itself (rule 4): after 10 min from a stepped-back wait (a Claude App session's included, B8); otherwise after 120 s for an approval and 130 s for a question, the installed hooks' own waits. Every question with no `waitIn` counts as a card's, a question notification and a Claude App question included (B8). A subagent whose ask ended so shows `working`. The session then shows what its run says (usually `working` until 10 min quiet). [`state-cases`, `registry-cases`]
 - A subagent's question shows its kitten as `approval`. Ruling (2026-10-17): the brief's literal rule; the state of a subagent is `working` or `approval` only, and the owner decides whether a question should get its own word. [`registry-cases`]
 - Call A (focus awareness, owner checkpoint 2026-10-17): an approval or a question whose raw `waitIn` is a non-blank text is a stepped-back wait (`stepped`, SF6). It is `inApp`, so it ends at `APP_WAIT_MS`, never at the card's 120 s or 130 s; its row's `note` reads `Waiting in <host>`; the host is cleaned by `waitLabel`. A blank raw text is no host and is not a stepped-back wait (it would otherwise turn a 120 s card wait into a 10 min one). Ruling (2026-10-17): a whitespace-only text is blank. Ruling (SF6): the test is on the raw text, so a non-blank text whose host cleans to nothing is still a stepped-back wait, and its label falls back to `Waiting in Claude App`. [`event-cases`, `view.test`]
-- A Claude App wait is always `Waiting in Claude App`. Ruling (2026-10-17): `waitIn` is guarded to `''` for a Claude App event, because the app is the host and a Claude App session never names another. [`event-cases`]
+- A stepped-back Claude App wait is labelled `Waiting in Claude App` when its host is blank. Ruling (B8, 2026-11-05): this supersedes the 2026-10-17 ruling that guarded `waitIn` to `''` for a Claude App event; a Claude App event keeps its `waitIn`, and a Claude App ask with no `waitIn` is a card wait. [`event-cases`]
 - The Cursor-bundle host exclusion is kept (`hostOf` never reports `vscode` for Cursor's bundle). Ruling (2026-10-17): no hook input reaches it today; it is one defensive condition, and a port fed another way stays right. [`view.test`]
 - `StopFailure` and `Interrupt` end work as `idle`, not `finished`. [`state-cases`]
 - A Claude event with no session id is ignored, and so is a new session's event with no usable `cwd`, except a first-seen approval or question, which is filed under Home (SF3). Another agent's event (Codex, Cursor, any valid `nm_agent` but `claude` and `claude-desktop`) only sets `otherAgentSeen`. `claude-desktop` is Claude Code with `fromApp`; `agent_claude-desktop` among the active pills (`activeIntegrations`) counts as Claude. [`event-cases`, `claude-only-cases`]

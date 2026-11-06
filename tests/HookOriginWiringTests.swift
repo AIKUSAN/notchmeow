@@ -25,7 +25,7 @@ enum HookOriginWiringTests {
         CT.check("no copy of the editor test is left", count("isVSCodeEditor", in: hooks) + count("isCursorEditor", in: hooks) + count("isCodexEvent", in: hooks), 0)
         CT.check("nothing is ignored for its terminal any more", count("nbLog(\"Ignored", in: hooks), 0)
         CT.check("no request is answered \"ask\" for lack of an editor", count("guard isCodexRequest ||", in: hooks), 0)
-        CT.check("a tagged agent's and a Claude app session's permission request and question are answered ask at once; an event still reads its route once for the pill", [count("HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)", in: hooks), count("if case .external = route {", in: hooks)], [2, 1])
+        CT.check("a tagged agent's permission request and question are answered ask at once (a Claude app session's gets its card, B8); an event still reads its route once for the pill", [count("HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)", in: hooks), count("if case .external = route {", in: hooks)], [2, 1])
         CT.checkTrue("a chat's own run is filtered before the routing, as it was", at("ClaudeHookRouting.route(payload: payload, live: ClaudeService.shared.liveClaudeSessions) { return }", in: hooks) > 0 && at("ClaudeHookRouting.route(payload: payload, live: ClaudeService.shared.liveClaudeSessions) { return }", in: hooks) < at("HookOrigin.route(", in: hooks))
         let permissionChat = at("if case .chat(let chatSession) = ClaudeHookRouting.route(", in: hooks)
         CT.checkTrue("a chat's permission request is filtered before the routing too", permissionChat > 0 && permissionChat < at("HookOrigin.route(", in: hooks, from: permissionChat))
@@ -56,7 +56,7 @@ enum HookOriginWiringTests {
         CT.checkTrue("the approval keeps where it came from, and the notes use it", hooks.contains("subagentId: askedBy, host: host,") && hooks.contains("HookOrigin.note(host: pending.host, stillWaiting: false)") && types.contains("var host: String = \"VS Code\""))
 
         CT.section("a terminal session's pill brings its terminal forward")
-        CT.checkTrue("the server notes the host and the session of Claude Code's events and permission requests only", count("state.noteHost(", in: hooks) == 2 && hooks.contains("if route == .claude { state.noteHost(agentId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }") && hooks.contains("if pillId == \"integration_claude\" { state.noteHost(pillId, session: sessionId, HookOrigin.terminalBundleId(termProgram: termProgram, bundleId: bundleId)) }"))
+        CT.checkTrue("the server notes the host and the session of Claude Code's events and permission requests only", count("state.noteHost(", in: hooks) == 2 && hooks.contains("if route == .claude { state.noteHost(agentId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }") && hooks.contains("if pillId == \"integration_claude\" { state.noteHost(pillId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }"))
         CT.checkTrue("AppState holds it unpublished", app.contains("var hostBundleIds: [String: String] = [:]") && !app.contains("@Published var hostBundleIds"))
         CT.checkTrue("AppState holds the session's host and the pill's current session, unpublished", app.contains("var sessionHosts: [String: HookOrigin.TapHost] = [:]") && app.contains("var pillSessions: [String: String] = [:]") && !app.contains("@Published var sessionHosts") && !app.contains("@Published var pillSessions"))
         CT.checkTrue("noteHost takes the session, and forgetSession exists for SessionEnd", app.contains("func noteHost(_ pillId: String, session sessionId: String, _ bundleId: String?)") && app.contains("func forgetSession(_ sessionId: String)"))
@@ -79,7 +79,7 @@ enum HookOriginWiringTests {
         CT.checkTrue("processPermissionRequest's upsert passes respectsCard: false, and runs before it assigns its own card", permissionAt > 0 && permissionUpsert > permissionAt && permissionUpsert < at("state.pendingApproval = ApprovalInfo(", in: hooks, from: permissionAt))
         CT.check("only the permission request passes respectsCard: false", count("respectsCard: false", in: hooks), 1)
         CT.check("respectsCard is named only in the declaration, the guard and the permission call, so every processEvent call keeps the default", count("respectsCard", in: hooks), 3)
-        let permissionNote = at("if pillId == \"integration_claude\" { state.noteHost(pillId, session: sessionId, HookOrigin.terminalBundleId(termProgram: termProgram, bundleId: bundleId)) }", in: hooks)
+        let permissionNote = at("if pillId == \"integration_claude\" { state.noteHost(pillId, session: sessionId, HookOrigin.hostBundleId(rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId)) }", in: hooks)
         CT.checkTrue("processPermissionRequest notes the Claude Code pill's session and app before it touches the pill", permissionAt > 0 && permissionNote > permissionAt && permissionNote < at("state.touchPill(pillId)", in: hooks, from: permissionAt))
         let endForget = at("state.forgetSession(sessionId)", in: hooks, from: sessionEnd)
         CT.checkTrue("SessionEnd forgets its session's host before the approval guard, so another session's end still forgets it", sessionEnd > 0 && endForget > sessionEnd && endForget < at("guard !approvalHeld else { break }", in: hooks, from: sessionEnd))
@@ -113,6 +113,20 @@ enum HookOriginWiringTests {
         CT.checkTrue("(f) the closure acts only when the pure rule says so (current generation, no card waiting), before it removes the pill or sets .idle", at("HookOrigin.finishedIdleApplies(captured: generation, latest: self.finishedGeneration[agentId, default: 0], cardWaiting: AppState.shared.cardWaiting(on: agentId))", in: timer) > 0 && at("HookOrigin.finishedIdleApplies(", in: timer) < at("AppState.shared.removeTask(id: agentId)", in: timer) && at("HookOrigin.finishedIdleApplies(", in: timer) < at("AppState.shared.updateTask(id: agentId, state: .idle)", in: timer) && count("+ 5.2)", in: hooks) == 1)
         CT.checkTrue("(d) the final line is held with the state: Stop, and every clear in processEvent but SessionEnd's, go through setFinalLine", count("state.setFinalLine(id: agentId, finalText)", in: hooks) == 1 && count("state.setFinalLine(id: agentId, nil)", in: hooks) == 3 && count(".finalLine = ", in: hooks) == 1)
         CT.checkTrue("(d) setFinalLine holds the line while a card waits on a pill with a held state, and writes it otherwise; the release applies it with the state", app.contains("func setFinalLine(id: String, _ line: String?) {") && app.contains("if cardWaiting(on: id), heldPills[id] != nil { heldPills[id]?.finalLine = line } else { tasks[idx].finalLine = line }") && app.contains("if let held { tasks[idx].finalLine = held.finalLine }"))
+
+        CT.section("B8: the 115 s and 120 s timeouts are keyed on the request, not on its fd number (a finished request's fd is reused by the next connection)")
+        let approvalTimerAt = at("let token = state.pendingApproval?.token", in: hooks)
+        CT.checkTrue("the approval's token is read before its 115 s timer is armed", approvalTimerAt > 0 && approvalTimerAt < at("DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in", in: hooks))
+        let approvalSetAt = at("state.pendingApproval = ApprovalInfo(", in: hooks)
+        CT.checkTrue("the approval timer reads its token after the card is set", approvalSetAt > 0 && approvalSetAt < approvalTimerAt)
+        CT.check("the approval timer no longer trusts the fd number alone", count("guard let self, self.pendingApprovalFD == captured else { return }", in: hooks), 0)
+        CT.checkTrue("the approval timer fires only while the card still holds that request's token", hooks.contains("guard let self, let token, self.pendingApprovalFD == captured, AppState.shared.pendingApproval?.token == token else { return }"))
+        CT.check("the question timer no longer trusts the fd number alone", count("guard let self, self.pendingQuestionFD == captured else { return }", in: hooks), 0)
+        CT.checkTrue("the question gets its own number, taken when the question is armed", hooks.contains("private var questionRequestNo: UInt64 = 0") && count("questionRequestNo &+= 1", in: hooks) == 1 && count("let requestNo = questionRequestNo", in: hooks) == 1)
+        CT.checkTrue("the question timer fires only while the card still holds that number", hooks.contains("guard let self, self.pendingQuestionFD == captured, self.questionRequestNo == requestNo else { return }"))
+
+        CT.section("the permission handler's Projects wait: a Claude app request that gets no card names Claude App (the fix round, item 1)")
+        CT.check("the permission handler's wait is the step-back's host, else the card-less Claude App word; the question handler's stays as it was", [count("let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload[\"tool_name\"] as? String ?? \"\")", in: hooks), count("let waitIn = stepped?.host\n", in: hooks)], [1, 1])
 
         CT.finish()
     }

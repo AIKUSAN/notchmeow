@@ -58,7 +58,9 @@ test("nextDelay: a working session's turn to idle at QUIET_IDLE_MS (10 min), a q
   const q = reg([[T, { hook_event_name: "PreToolUse", session_id: "s", cwd: "C:/dev/a", tool_name: "AskUserQuestion", tool_input: {} }]]);
   assert.equal(nextDelay(q, T + 130_000 - 5000), 5000, "a question on a card ends at 130 s");
   const app = reg([[T, { hook_event_name: "PermissionRequest", session_id: "s", cwd: "C:/dev/a", nm_agent: "claude-desktop", tool_name: "Bash" }]]);
-  assert.equal(nextDelay(app, T + P.APP_WAIT_MS - 5000), 5000, "a wait in the Claude App ends at 10 min");
+  assert.equal(nextDelay(app, T + 120_000 - 5000), 5000, "a Claude App approval on a notch card ends at 120 s, the card's wait (B8)");
+  const stepped = P.registryApply(P.emptyRegistry("C:/Users/dev"), P.projectEventFrom({ hook_event_name: "PermissionRequest", session_id: "s", cwd: "C:/dev/a", nm_agent: "claude-desktop", tool_name: "Bash" }, T, "Claude App"));
+  assert.equal(nextDelay(stepped, T + 120_000 - 5000), 60_000, "a stepped-back Claude App wait is still open past the card's 120 s: only the minute tick is next, not 5 s (B8)");
 });
 
 test("PeekDwell: leaving before the dwell ends never shows and clears the timer; re-entering the pending pill does not restart the dwell", () => {

@@ -33,14 +33,15 @@ test("the finished card and the Sidekick's nudge: Open Claude for a session from
   assert.deepEqual(finishedAction(undefined, true, false), { label: "Open terminal", kind: "terminal" });
 });
 
-test("hooks.ts routes the tag to the Claude Code pill, records the Claude app as its host, and declines its permission request with no card", () => {
+test("hooks.ts routes the tag to the Claude Code pill, records the Claude app as its host, and gives its permission request the card (B8)", () => {
   const hooks = read("src/island/hooks.ts");
   assert.match(hooks, /import \{[^}]*isClaudeDesktopTag[^}]*\} from "\.\.\/core\/openagent\.ts";/);
   assert.match(hooks, /const fromClaudeApp = isClaudeDesktopTag\(payload\.nm_agent\);/);
   assert.match(hooks, /const validAgent = fromClaudeApp \? null : validateAgent\(payload\.nm_agent\);/, "the tag is no agent of its own");
   assert.match(hooks, /const agentId = validAgent \? `agent_\$\{validAgent\}` : CLAUDE_ID;/, "so the event is Claude Code's pill");
   assert.match(hooks, /if \(agentId === CLAUDE_ID\) State\.claudeAppHost = fromClaudeApp;/, "the pill's session records its host");
-  assert.match(hooks, /case "PermissionRequest": \{[\s\S]*?if \(isExternalAgent \|\| fromClaudeApp\) \{\s*if \(payload\.request_id\) void Bridge\.approvalDecline\(payload\.request_id\);/, "declined at once, no card");
+  assert.match(hooks, /case "PermissionRequest": \{[\s\S]*?if \(isExternalAgent\) \{\s*if \(payload\.request_id\) void Bridge\.approvalDecline\(payload\.request_id\);/, "a tagged agent's request is declined at once, no card");
+  assert.doesNotMatch(hooks, /isExternalAgent \|\| fromClaudeApp/, "a Claude app session's request gets its card (B8)");
   const state = read("src/core/state.ts");
   assert.match(state, /claudeAppHost = false;/);
 });

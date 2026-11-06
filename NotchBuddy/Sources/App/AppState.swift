@@ -616,6 +616,8 @@ final class AppState: ObservableObject {
     /// The pill that owns the pending question (set by HookServer when the question arrives).
     var questionPillId: String = ""
     var questionSessionId: String = ""
+    /// The question card's link that hands the question back, set with the question (`HookOrigin.replyLink`): "Reply in terminal", or "Reply in Claude App" for a Claude app session (B8).
+    var questionReplyLink: String = "Reply in terminal"
 
     func cardWaiting(on id: String) -> Bool { pendingApproval?.pillId == id || (pendingQuestion != nil && questionPillId == id) }
 

@@ -203,7 +203,7 @@ function utf8Over(s, max) {
   return false;
 }
 
-/** A hook payload as an event `{at, agent, kind, sessionId, cwd, subagentId, subagentType, fromApp, termProgram, bundleId, waitIn, stepped}`, or `null`. Claude Code's events need a session id; another agent's event is `kind: 'other'` with every other field empty. `cwd` is the payload's text when it is at most CWD_MAX_BYTES (4096) UTF-8 bytes, else `''` (a longer one reads as none). `waitIn` (optional third argument) is the host a session steps back to, as text: a name cut to 32 code points, `''` when absent, not text or blank. `stepped` is true when the raw `waitIn` is a non-blank text (so an in-app wait even when its host cleans to nothing). Never holds a prompt, a transcript path, a tool's input or output, a message or an answer. */
+/** A hook payload as an event `{at, agent, kind, sessionId, cwd, subagentId, subagentType, fromApp, termProgram, bundleId, waitIn, stepped}`, or `null`. Claude Code's events need a session id; another agent's event is `kind: 'other'` with every other field empty. `cwd` is the payload's text when it is at most CWD_MAX_BYTES (4096) UTF-8 bytes, else `''` (a longer one reads as none). `waitIn` (optional third argument) is the host a session steps back to, as text: a name cut to 32 code points, `''` when absent, not text or blank. `stepped` is true when the raw `waitIn` is a non-blank text (so an in-app wait even when its host cleans to nothing; a Claude App event is in-app only when stepped, B8). Never holds a prompt, a transcript path, a tool's input or output, a message or an answer. */
 function projectEventFrom(payload, now, waitIn) {
   if (!isObj(payload) || !isNum(now)) return null;
   const tag = isStr(payload.nm_agent) ? payload.nm_agent : '';
@@ -219,7 +219,7 @@ function projectEventFrom(payload, now, waitIn) {
   if (kind === 'note' && isStr(payload.message) && payload.message.trim().endsWith('?')) kind = 'question';
   const sessionId = idText(payload.session_id) || idText(payload.conversation_id);
   if (sessionId === '') return null;
-  return { at: now, agent: CLAUDE_TAG, kind, sessionId, cwd: isStr(payload.cwd) && !utf8Over(payload.cwd, api.CWD_MAX_BYTES) ? payload.cwd : '', subagentId: idText(payload.agent_id), subagentType: subTypeText(payload.agent_type), fromApp, termProgram: idText(payload.term_program), bundleId: idText(payload.bundle_id), waitIn: fromApp ? '' : cutTo(hostText(waitIn), 32), stepped: !fromApp && isStr(waitIn) && waitIn.trim() !== '' };
+  return { at: now, agent: CLAUDE_TAG, kind, sessionId, cwd: isStr(payload.cwd) && !utf8Over(payload.cwd, api.CWD_MAX_BYTES) ? payload.cwd : '', subagentId: idText(payload.agent_id), subagentType: subTypeText(payload.agent_type), fromApp, termProgram: idText(payload.term_program), bundleId: idText(payload.bundle_id), waitIn: cutTo(hostText(waitIn), 32), stepped: isStr(waitIn) && waitIn.trim() !== '' };
 }
 api.projectEventFrom = projectEventFrom;
 
@@ -270,7 +270,7 @@ const lessActive = (a, b) => numOr0(a.lastAt) < numOr0(b.lastAt) || (numOr0(a.la
 const newestOf = sessions => sessions.reduce((m, x) => Math.max(m, numOr0(x.lastAt)), 0);
 const timeOf = (now, sessions) => (isNum(now) ? now : newestOf(sessions));
 
-/** The registry after one event: a new registry, the input never changed. Prunes first; a session takes its project from its first folder and keeps it. An approval or question whose waitIn is non-blank text (`stepped`) is a stepped-back wait: `inApp` (it ends at APP_WAIT_MS, never at a card's wait) and its pending entry keeps the host. A session keeps its newest PENDING_MAX (16) open asks: the oldest goes when a 17th is pushed. */
+/** The registry after one event: a new registry, the input never changed. Prunes first; a session takes its project from its first folder and keeps it. An approval or question whose waitIn is non-blank text (`stepped`) is a stepped-back wait: `inApp` (it ends at APP_WAIT_MS, never at a card's wait) and its pending entry keeps the host. A Claude App ask with no waitIn is a card wait (B8). A session keeps its newest PENDING_MAX (16) open asks: the oldest goes when a 17th is pushed. */
 function registryApply(registry, ev) {
   const c = cleanRegistry(registry);
   if (!isObj(ev) || !isStr(ev.agent)) return c;
@@ -307,7 +307,7 @@ function registryApply(registry, ev) {
     case 'approval': case 'question':
       s.run = 'working';
       s.pending = s.pending.filter(p => p.by !== by);
-      s.pending.push({ by, kind: ev.kind, at, inApp: s.fromApp || ev.stepped === true, waitIn });
+      s.pending.push({ by, kind: ev.kind, at, inApp: ev.stepped === true, waitIn });
       if (s.pending.length > api.PENDING_MAX) s.pending.splice(0, s.pending.length - api.PENDING_MAX);
       touch('approval');
       break;
@@ -334,7 +334,7 @@ function registryApply(registry, ev) {
 }
 api.registryApply = registryApply;
 
-/** An ask still open at `now`: an in-app ask (the Claude App, or a stepped-back wait, `inApp`) lasts APP_WAIT_MS; on a notch card a question lasts CARD_QUESTION_MS and an approval CARD_APPROVAL_MS (the hooks' own waits). A clock behind the ask counts it as open. Task 4 uses it too. */
+/** An ask still open at `now`: an in-app ask (a stepped-back wait, `inApp`, from any session) lasts APP_WAIT_MS; on a notch card a question lasts CARD_QUESTION_MS and an approval CARD_APPROVAL_MS (the hooks' own waits). A clock behind the ask counts it as open. Task 4 uses it too. */
 function liveAsk(e, now) {
   if (!isObj(e) || (e.kind !== 'approval' && e.kind !== 'question')) return false;
   const wait = e.inApp === true ? api.APP_WAIT_MS : e.kind === 'approval' ? api.CARD_APPROVAL_MS : api.CARD_QUESTION_MS;
@@ -399,7 +399,7 @@ api.agoOf = agoOf;
 /** The cat a project shows: its stored coat, else the one picked from its name (projectCatOf). */
 function catFor(catKey, opts) { return projectCatOf(catKey, opts.projectCats, opts.mainCat).cat; }
 
-/** The notch's view at `now`: the live projects in pill order, the sessions waiting, the live session count and whether another agent was seen. The registry is not changed. `opts.steps` maps a session id to its step text. A row's note is `waitLabel` of its newest live in-app wait (Waiting in Claude App for the Claude App, Waiting in <host> for a stepped-back wait). */
+/** The notch's view at `now`: the live projects in pill order, the sessions waiting, the live session count and whether another agent was seen. The registry is not changed. `opts.steps` maps a session id to its step text. A row's note is `waitLabel` of its newest live in-app wait (Waiting in Claude App for a stepped-back Claude App wait, Waiting in <host> for a stepped-back wait; a card wait has no note). */
 function projectsView(registry, now, opts) {
   const o = isObj(opts) ? opts : {};
   const steps = isObj(o.steps) ? o.steps : {};

@@ -285,7 +285,7 @@ test("an approval click is recorded against the request's own agent, so a non-Cl
   sk.approvalAnswered("agent_gemini", "G1");
   assert.equal(gemini().pendingApprovalAt, null, "the click on its own pill clears the wait");
   assert.match(source("island/hooks.ts"), /pillId: agentId,/, "the request carries the pill it belongs to");
-  assert.match(source("island/island.ts"), /Hub\.sk\?\.approvalAnswered\(req\.pillId, req\.sessionId\);/, "the click names the request's own pill, not Claude Code's");
+  assert.match(source("island/island.ts"), /Hub\.sk\?\.approvalAnswered\(req\.ledgerAgent \?\? req\.pillId, req\.sessionId\);/, "the click names the request's own pill (its ledger key when that differs, B8), not Claude Code's");
 });
 
 test("the Sidekick's view grows by a line of text per line and stops at 280", () => {
