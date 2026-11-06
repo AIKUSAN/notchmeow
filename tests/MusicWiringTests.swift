@@ -167,6 +167,12 @@ enum MusicWiringTests {
         CT.checkTrue("the time bar says Playback position, the volume bar Volume", views.contains("\"Playback position\"") && views.contains("\"Volume\""))
         CT.checkTrue("the time bar's value is MusicCardRules.positionValue(", views.contains("MusicCardRules.positionValue("))
         CT.checkTrue("the old Seek label and the adjustable action are gone", !views.contains("\"Seek\"") && !views.contains("accessibilityAdjustableAction"))
+        CT.check("the step goes to MusicCardRules.adjusted, twice (time bar and volume bar)", count("MusicCardRules.adjusted(", in: views), 2)
+        CT.checkTrue("the seek step and the volume step are passed to adjusted, not to a Slider", views.contains("step: MusicCardRules.seekStep, in: 0...(duration ?? 1)")
+                     && views.contains("step: Double(MusicCardRules.volumeStep), in: 0...100)"))
+        CT.checkTrue("no Slider takes a step (no grid): the old step arguments are gone", !views.contains("step: MusicCardRules.seekStep)") && !views.contains("step: Double(MusicCardRules.volumeStep))"))
+        CT.check("the volume's nil guard stays in the setter", count("if volume != nil, let t = MusicCardRules.adjusted(", in: views), 1)
+        CT.check("still two representations", count("accessibilityRepresentation", in: views), 2)
 
         CT.section("option D's views: sizes are parameters (card C's are the defaults), the Music view's card and the note take plain values")
         let viewCard = source("MusicViewCard.swift")

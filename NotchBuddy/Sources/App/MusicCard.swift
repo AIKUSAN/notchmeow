@@ -238,6 +238,14 @@ enum MusicCardRules {
         return Int((f * 100).rounded())
     }
 
+    /// The value a VoiceOver adjustment sets: the shown value moved one `step` in the direction the request moved, clamped to `range`. No grid, no rounding
+    /// (89 down is 79). nil when the request equals the shown value, or either number is not finite.
+    static func adjusted(_ current: Double, requested: Double, step: Double, in range: ClosedRange<Double>) -> Double? {
+        guard current.isFinite, requested.isFinite, requested != current else { return nil }
+        let moved = requested > current ? current + step : current - step
+        return min(max(moved, range.lowerBound), range.upperBound)
+    }
+
 
     static func volumeSymbol(_ volume: Int) -> String {
         switch volume {

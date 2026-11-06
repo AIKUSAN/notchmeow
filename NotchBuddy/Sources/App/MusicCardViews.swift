@@ -291,9 +291,11 @@ struct MusicProgressRow: View {
                         })
                 .frame(height: barHeight)
                 .accessibilityRepresentation {
-                    // VoiceOver sees a slider: ±5 s through the fraction path; a bar that cannot seek reads its value and offers no change.
+                    // VoiceOver sees a slider: ±5 s from the shown value through the fraction path (only the direction of the request counts); a bar that cannot seek reads its value and offers no change.
                     if canSeek {
-                        Slider(value: Binding(get: { shown }, set: { onSeek($0 / (duration ?? 1)) }), in: 0...(duration ?? 1), step: MusicCardRules.seekStep)
+                        Slider(value: Binding(get: { shown }, set: { new in
+                            if let t = MusicCardRules.adjusted(shown, requested: new, step: MusicCardRules.seekStep, in: 0...(duration ?? 1)) { onSeek(t / (duration ?? 1)) }
+                        }), in: 0...(duration ?? 1))
                             .accessibilityLabel("Playback position")
                             .accessibilityValue(Text(MusicCardRules.positionValue(position: shown, duration: duration)))
                     } else {
@@ -332,9 +334,12 @@ struct MusicVolumeControl: View {
                         onCommit: { onChange(MusicCardRules.volume(fraction: $0), true) })
                 .frame(width: width, height: 10)
                 .accessibilityRepresentation {
-                    // VoiceOver sees a slider: ±10 through onChange's final path; off until a read has said what the volume is.
-                    Slider(value: Binding(get: { Double(v) }, set: { if volume != nil { onChange(MusicCardRules.volume(fraction: $0 / 100), true) } }), in: 0...100,
-                           step: Double(MusicCardRules.volumeStep))
+                    // VoiceOver sees a slider: ±10 from the shown value through onChange's final path (only the direction of the request counts); off until a read has said what the volume is.
+                    Slider(value: Binding(get: { Double(v) }, set: { new in
+                        if volume != nil, let t = MusicCardRules.adjusted(Double(v), requested: new, step: Double(MusicCardRules.volumeStep), in: 0...100) {
+                            onChange(Int(t.rounded()), true)
+                        }
+                    }), in: 0...100)
                         .disabled(volume == nil)
                         .accessibilityLabel("Volume")
                         .accessibilityValue(Text(verbatim: "\(v)%"))

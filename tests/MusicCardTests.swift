@@ -109,6 +109,17 @@ enum MusicCardTests {
         CT.check("no seek without a duration of a second or more", [MusicCardRules.seekTarget(fraction: 0.5, duration: nil), MusicCardRules.seekTarget(fraction: 0.5, duration: 0.5), MusicCardRules.seekTarget(fraction: 0.5, duration: 1e12)], [nil, nil, nil])
         CT.check("volume from a bar", ([0, 0.004, 0.5, 0.626, 1, 2, -1, Double.nan] as [Double]).map(MusicCardRules.volume(fraction:)), [0, 0, 50, 63, 100, 100, 0, 0])
         CT.check("VoiceOver steps: seek 5 s, volume 10", [MusicCardRules.seekStep, Double(MusicCardRules.volumeStep)], [5, 10])
+        CT.section("VoiceOver adjustments: the shown value ± one step in the requested direction, clamped, never a grid (owner's ruling, 2026-11-06)")
+        CT.check("volume 89 down one step is 79, not a grid value", MusicCardRules.adjusted(89, requested: 88, step: 10, in: 0...100), 79)
+        CT.check("volume 36 up one step is 46", MusicCardRules.adjusted(36, requested: 37, step: 10, in: 0...100), 46)
+        CT.check("time 77 s up one step is 82 s", MusicCardRules.adjusted(77, requested: 78, step: 5, in: 0...223), 82)
+        CT.check("3 down one step clamps at 0", MusicCardRules.adjusted(3, requested: 2, step: 5, in: 0...100), 0)
+        CT.check("98 up one step clamps at 100", MusicCardRules.adjusted(98, requested: 99, step: 10, in: 0...100), 100)
+        CT.check("at the top, one more step stays at the bound", MusicCardRules.adjusted(100, requested: 101, step: 10, in: 0...100), 100)
+        CT.check("an equal request moves nothing", MusicCardRules.adjusted(50, requested: 50, step: 10, in: 0...100), nil)
+        CT.check("a request that is not finite moves nothing", [MusicCardRules.adjusted(50, requested: .nan, step: 10, in: 0...100), MusicCardRules.adjusted(50, requested: .infinity, step: 10, in: 0...100),
+                                                              MusicCardRules.adjusted(50, requested: -.infinity, step: 10, in: 0...100), MusicCardRules.adjusted(.nan, requested: 10, step: 10, in: 0...100)], [nil, nil, nil, nil])
+        CT.check("a huge jump still moves exactly one step", MusicCardRules.adjusted(40, requested: 1e9, step: 10, in: 0...100), 50)
         CT.check("the time bar's value: position of duration, the position alone when the duration is unknown",
                  [MusicCardRules.positionValue(position: 77, duration: 204), MusicCardRules.positionValue(position: 0, duration: 204),
                   MusicCardRules.positionValue(position: 77, duration: nil), MusicCardRules.positionValue(position: 77, duration: 0),
