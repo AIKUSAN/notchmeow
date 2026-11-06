@@ -60,6 +60,22 @@ enum MusicCardTests {
         s.apply(MusicDetail(playback: .paused), now: t0.addingTimeInterval(60))
         CT.check("a read that knows nothing keeps what was known and pauses the clock where it was", [s.clock.position(at: t0.addingTimeInterval(90)), Double(s.volume ?? -1), s.clock.duration ?? -1], [40, 70, 181])
 
+        CT.section("a click on shuffle or repeat: the read taken before the app applied it must not undo the click (repeat showed one click behind)")
+        var tg = MusicCardState()
+        tg.apply(MusicDetail(playback: .playing, shuffle: false, repeatMode: .off), now: t0)
+        tg.repeatMode = .all   // the click's own value, shown at once
+        tg.shuffle = true
+        let staleRead = MusicDetail(playback: .playing, position: 42, shuffle: false, repeatMode: .off, volume: 33)
+        tg.apply(staleRead, now: t0.addingTimeInterval(0.1), keepToggles: true)
+        CT.check("a read that lands while the click waits for its read-back keeps the click's shuffle and repeat", [tg.shuffle == true, tg.repeatMode == .all], [true, true])
+        CT.check("but still moves the clock and the volume", [tg.clock.position(at: t0.addingTimeInterval(0.1)), Double(tg.volume ?? -1)], [42, 33])
+        tg.apply(MusicDetail(playback: .playing, shuffle: true, repeatMode: .all), now: t0.addingTimeInterval(0.6))
+        CT.check("the read-back after the wait shows what the app says", [tg.shuffle == true, tg.repeatMode == .all], [true, true])
+        tg.apply(staleRead, now: t0.addingTimeInterval(0.7))
+        CT.check("and an app that ignored the click shows its real state again", [tg.shuffle == false, tg.repeatMode == .off], [true, true])
+        CT.checkTrue("the read-back waits for the app, not for nothing", MusicCardRules.readBackDelay >= 0.3 && MusicCardRules.readBackDelay <= 1)
+        CT.check("only the newest click's read-back reads", [MusicCardRules.readsBack(command: 3, latest: 3), MusicCardRules.readsBack(command: 2, latest: 3)], [true, false])
+
         CT.section("numbers from another app are cleaned")
         CT.check("durations", [223, 0, -3, Double.infinity, Double.nan, 1e12, nil].map(MusicCardRules.cleanDuration), [223, nil, nil, nil, nil, nil, nil])
         CT.check("positions", [0, 72.5, -1, Double.infinity, 1e12, nil].map(MusicCardRules.cleanPosition), [0, 72.5, nil, nil, nil, nil])

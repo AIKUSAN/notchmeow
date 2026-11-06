@@ -89,6 +89,18 @@ enum MusicWiringTests {
         CT.check("isPillActive is gone", count("isPillActive", in: c), 0)
         CT.check("the pill is read in one place, isPillShown (syncTaskName finds its task by id)", count("activeIntegrations.contains(", in: c), 1)
 
+        CT.section("repeat and shuffle (checkpoint fix): the read-back waits for the app, only the newest click reads, and a read in between keeps the click's value")
+        let toggleNeedles = [
+            "toggleCommand(.shuffle(on), to: app)", "toggleCommand(.repeatMode(mode), to: app)",
+            "try? await Task.sleep(nanoseconds: UInt64(MusicCardRules.readBackDelay * 1_000_000_000))",
+            "guard MusicCardRules.readsBack(command: click, latest: toggleClicks[app] ?? 0) else { return }",
+            "card.apply(detail, now: Date(), keepToggles: togglesPending.contains(app))",
+        ]
+        CT.check("the controller has every toggle needle", toggleNeedles.filter { !c.contains($0) }, [])
+        CT.check("the one wait in the controller is the toggle's read-back (no other sleep, no timer)", count("Task.sleep", in: c), 1)
+        CT.check("the read-back is never taken straight after the send any more", count("readBack: true", in: c) + count("if readBack {", in: c), 0)
+        CT.check("pending is cleared before the read-back reads, in one place", count("togglesPending.remove(app)", in: c), 1)
+
         CT.section("the cover's fetch (option C): Spotify's image servers only, nothing kept, nothing followed")
         let loader = source("MusicArtworkLoader.swift"), card = source("MusicCard.swift")
         CT.checkTrue("MusicArtworkLoader.swift and MusicCard.swift are GitHub-only", loader.hasPrefix("#if !APPSTORE") && loader.hasSuffix("#endif\n") && card.hasPrefix("#if !APPSTORE") && card.hasSuffix("#endif\n"))

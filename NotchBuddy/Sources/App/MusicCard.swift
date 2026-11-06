@@ -124,12 +124,15 @@ struct MusicCardState: Equatable, Sendable {
         return false
     }
 
-    /// A read: what it knows replaces what was known; what it could not read stays.
-    mutating func apply(_ detail: MusicDetail, now: Date) {
+    /// A read: what it knows replaces what was known; what it could not read stays. With `keepToggles`, a click on shuffle or repeat is waiting for its
+    /// read-back (MusicCardRules.readBackDelay): a read that lands before it may still carry the old value, so shuffle and repeat stay as the click set them.
+    mutating func apply(_ detail: MusicDetail, now: Date, keepToggles: Bool = false) {
         clock = MusicClock(anchor: detail.position ?? clock.position(at: now), at: now,
                            playing: detail.playback == .playing, duration: detail.duration ?? clock.duration)
-        shuffle = detail.shuffle ?? shuffle
-        repeatMode = detail.repeatMode ?? repeatMode
+        if !keepToggles {
+            shuffle = detail.shuffle ?? shuffle
+            repeatMode = detail.repeatMode ?? repeatMode
+        }
         volume = detail.volume ?? volume
         artworkURL = detail.artworkURL ?? artworkURL
     }
@@ -142,6 +145,12 @@ enum MusicCardRules {
     static let volumeStep = 5
     /// A volume drag sends at most one change in this time; the release always sends. No clock: the next drag step carries the latest value.
     static let volumeSendGap: TimeInterval = 0.12
+    /// Shuffle and repeat are read back this long after the click: both apps answer a read taken straight after the set with the value from before it
+    /// (repeat showed one click behind), so the read waits for the app to apply the change. One wait per click, never repeating.
+    static let readBackDelay: TimeInterval = 0.5
+
+    /// Whether the read-back of click number `command` reads: only the newest click's does, so a second click does not show the first one's state in between.
+    static func readsBack(command: Int, latest: Int) -> Bool { command == latest }
 
     /// The card's three faces: a refusal, the shown track, or idle with the app it would open.
     enum Face: Equatable, Sendable {

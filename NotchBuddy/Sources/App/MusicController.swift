@@ -53,6 +53,9 @@ final class MusicController: ObservableObject {
     private var readsAgain: Set<MusicApp> = []
     private var coverLoading: String?
     private var volumeSentAt: Date?
+    /// Apps whose shuffle or repeat click is waiting for its read-back, and each app's newest click number (MusicCardRules.readsBack).
+    private var togglesPending: Set<MusicApp> = []
+    private var toggleClicks: [MusicApp: Int] = [:]
 
     /// Option D: the GitHub build follows both apps whether or not the pill shows, so nothing turns following off. The rules' `pillOn` (MusicFollow) is this,
     /// always true; the generation stays as card C wrote it and nothing bumps it.
@@ -290,7 +293,7 @@ final class MusicController: ObservableObject {
                   case .success(let values) = result,
                   let detail = MusicCardScripts.parseDetail(values, app: app), detail.playback != .stopped,
                   var card = cards[app] else { return }
-            card.apply(detail, now: Date())
+            card.apply(detail, now: Date(), keepToggles: togglesPending.contains(app))
             cards[app] = card
             publish()
             loadCover(app)
@@ -354,7 +357,7 @@ final class MusicController: ObservableObject {
         let on = !(cards[app]?.shuffle ?? false)
         cards[app]?.shuffle = on
         publish()
-        cardCommand(.shuffle(on), to: app, readBack: true)
+        toggleCommand(.shuffle(on), to: app)
     }
 
     func cycleRepeat() {
@@ -362,7 +365,7 @@ final class MusicController: ObservableObject {
         let mode = (cards[app]?.repeatMode ?? .off).next(for: app)
         cards[app]?.repeatMode = mode
         publish()
-        cardCommand(.repeatMode(mode), to: app, readBack: true)
+        toggleCommand(.repeatMode(mode), to: app)
     }
 
     /// The card's volume: shown at once; a drag sends at most one change per MusicCardRules.volumeSendGap (the next step carries the latest value), the release always.
@@ -377,12 +380,25 @@ final class MusicController: ObservableObject {
         cardCommand(.volume(v), to: app)
     }
 
-    /// Shuffle and repeat are read back after they are sent: an app that ignored the change shows its real state again.
-    private func cardCommand(_ command: MusicCardCommand, to app: MusicApp, readBack: Bool = false) {
+    private func cardCommand(_ command: MusicCardCommand, to app: MusicApp) {
+        let gen = generation
+        Task { await send(app, MusicCardScripts.script(command, for: app), generation: gen) }
+    }
+
+    /// Shuffle and repeat are read back after they are sent: an app that ignored the change shows its real state again. Both apps answer a read taken
+    /// straight after the set with the value from before it, which put repeat one click behind, so the read waits MusicCardRules.readBackDelay (one wait per
+    /// click, not a timer), only the newest click's read-back reads, and a read that lands in between leaves the click's value on screen (keepToggles).
+    private func toggleCommand(_ command: MusicCardCommand, to app: MusicApp) {
+        let click = (toggleClicks[app] ?? 0) + 1
+        toggleClicks[app] = click
+        togglesPending.insert(app)
         let gen = generation
         Task {
             await send(app, MusicCardScripts.script(command, for: app), generation: gen)
-            if readBack { readCard(app) }
+            try? await Task.sleep(nanoseconds: UInt64(MusicCardRules.readBackDelay * 1_000_000_000))
+            guard MusicCardRules.readsBack(command: click, latest: toggleClicks[app] ?? 0) else { return }
+            togglesPending.remove(app)
+            readCard(app)
         }
     }
 
