@@ -20,5 +20,13 @@ hasnt "no hard-coded finished label on the Mac"   $A/IslandViewContent.swift 'la
 has   "the finished card asks the rule"           $A/IslandViewContent.swift "SessionStepText.finishedLabel(agent: finishedAgent, pillName: state.focusTask?.name)"
 has   "the agent is the pill's catalog name"      $A/IslandViewContent.swift "return PillCatalog.definition(for: task.id)?.name"
 
+# F7: a finish or an error in the app in front is quiet (Stop and StopFailure only; FocusAware's one read of the frontmost app).
+lines "Stop and StopFailure each ask FocusAware"        $A/HookServer.swift "let endInFront = FocusAwareApp.endInFront(event: name, payload: payload, route: route)" 2
+has   "the finish sound waits for the check"           $A/HookServer.swift 'if !endInFront { SoundEngine.shared.play("finish") }'
+has   "the error sound waits for the check"            $A/HookServer.swift 'if !endInFront { SoundEngine.shared.play("error") }'
+lines "neither card opens in front"                    $A/HookServer.swift "if focused && !endInFront {" 2
+lines "the frontmost app is read in one place"         $A/FocusAwareApp.swift "NSWorkspace.shared.frontmostApplication" 1
+hasnt "the pure rule reads nothing of the system"      $A/FocusAware.swift "NSWorkspace"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

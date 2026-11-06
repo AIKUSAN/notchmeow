@@ -491,8 +491,10 @@ final class HookServer: @unchecked Sendable {
                 appendStep(id: agentId, step: finalText)
                 state.setFinalLine(id: agentId, finalText)
             }
-            SoundEngine.shared.play("finish")
-            if focused {
+            // The session's own app is in front: the finish is already in view, so the pill takes its badge with no sound and no card (U3, upstream 9e95732).
+            let endInFront = FocusAwareApp.endInFront(event: name, payload: payload, route: route)
+            if !endInFront { SoundEngine.shared.play("finish") }
+            if focused && !endInFront {
                 expandIfNeeded(to: .finished)
             } else {
                 setPillBadge(id: agentId, badge: .finished)
@@ -501,8 +503,10 @@ final class HookServer: @unchecked Sendable {
 
         case "StopFailure":
             state.updateTask(id: agentId, state: .error)
-            SoundEngine.shared.play("error")
-            if focused {
+            // As Stop: an error in the app in front takes only its badge (U3).
+            let endInFront = FocusAwareApp.endInFront(event: name, payload: payload, route: route)
+            if !endInFront { SoundEngine.shared.play("error") }
+            if focused && !endInFront {
                 expandIfNeeded(to: .error)
             } else {
                 setPillBadge(id: agentId, badge: .error)

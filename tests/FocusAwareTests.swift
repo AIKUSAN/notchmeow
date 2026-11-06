@@ -167,6 +167,23 @@ enum FocusAwareTests {
         CT.check("a mark ten seconds old ends in 590 s", F.lapseMs(markAt: 1000 - 10, now: 1000, nowMs: 0), 590_000)
         CT.check("a mark made now ends in 600 s", F.lapseMs(markAt: 1000, now: 1000, nowMs: 0), 600_000)
 
+        CT.section("a turn's end stays quiet while the session's own app is in front (U3, upstream 9e95732)")
+        var endReads = 0
+        let term: () -> String? = { endReads += 1; return "com.apple.Terminal" }
+        let other: () -> String? = { endReads += 1; return "com.apple.Safari" }
+        CT.check("the quiet events", F.quietEndEvents, ["Stop", "StopFailure"])
+        CT.checkTrue("a Stop in front is quiet", F.quietEnd(event: "Stop", enabled: true, host: .app("com.apple.Terminal"), frontmost: term))
+        CT.checkTrue("a StopFailure in front is quiet", F.quietEnd(event: "StopFailure", enabled: true, host: .app("com.apple.Terminal"), frontmost: term))
+        CT.check("each read the frontmost app once", endReads, 2)
+        CT.checkTrue("another app in front: not quiet", !F.quietEnd(event: "Stop", enabled: true, host: .app("com.apple.Terminal"), frontmost: other))
+        CT.checkTrue("the VS Code family in front", F.quietEnd(event: "Stop", enabled: true, host: .vscodeFamily, frontmost: { "com.microsoft.VSCode" }))
+        endReads = 0
+        CT.checkTrue("the switch off: not quiet", !F.quietEnd(event: "Stop", enabled: false, host: .app("com.apple.Terminal"), frontmost: term))
+        CT.checkTrue("no host: not quiet", !F.quietEnd(event: "Stop", enabled: true, host: nil, frontmost: term))
+        CT.checkTrue("another event is never quiet", !F.quietEnd(event: "Notification", enabled: true, host: .app("com.apple.Terminal"), frontmost: term))
+        CT.checkTrue("nor a request (stepBack's own)", !F.quietEnd(event: "PermissionRequest", enabled: true, host: .app("com.apple.Terminal"), frontmost: term))
+        CT.check("none of those read the frontmost app", endReads, 0)
+
         CT.finish()
     }
 }

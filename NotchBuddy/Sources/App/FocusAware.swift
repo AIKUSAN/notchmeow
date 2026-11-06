@@ -104,6 +104,16 @@ enum FocusAware {
         return matches(host, frontmost: frontmost())
     }
 
+    /// The turn-ending events that stay quiet while the session's own app is in front (U3, upstream 9e95732).
+    static let quietEndEvents: Set<String> = ["Stop", "StopFailure"]
+
+    /// A finish or an error the user already sees: one of `quietEndEvents`, under the same switch, host and match as a step-back. `frontmost` is read only when the
+    /// event is one of them and `decide` would read it.
+    static func quietEnd(event: String, enabled: Bool, host: Host?, frontmost: () -> String?) -> Bool {
+        guard quietEndEvents.contains(event) else { return false }
+        return decide(enabled: enabled, host: host, frontmost: frontmost)
+    }
+
     /// The host's words for the mark and the note: the Claude app, Cursor, Codex, else the name of the terminal (VS Code for VS Code). A tagged agent is named by its terminal.
     static func hostWords(route: HookOrigin.Route, rawAgent: String, termProgram: String, bundleId: String) -> String {
         if HookOrigin.isDesktop(rawAgent: rawAgent) { return HookOrigin.hostName(pillId: HookOrigin.desktopPill, termProgram: termProgram, bundleId: bundleId) }
