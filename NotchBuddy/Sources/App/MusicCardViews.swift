@@ -290,8 +290,19 @@ struct MusicProgressRow: View {
                             dragFraction = nil
                         })
                 .frame(height: barHeight)
-                .accessibilityLabel("Seek")
-                .accessibilityValue(MusicCardRules.time(shown))
+                .accessibilityRepresentation {
+                    // VoiceOver sees a slider: ±5 s through the fraction path; a bar that cannot seek reads its value and offers no change.
+                    if canSeek {
+                        Slider(value: Binding(get: { shown }, set: { onSeek($0 / (duration ?? 1)) }), in: 0...(duration ?? 1), step: MusicCardRules.seekStep)
+                            .accessibilityLabel("Playback position")
+                            .accessibilityValue(Text(MusicCardRules.positionValue(position: shown, duration: duration)))
+                    } else {
+                        Slider(value: .constant(0), in: 0...1)
+                            .disabled(true)
+                            .accessibilityLabel("Playback position")
+                            .accessibilityValue(Text(MusicCardRules.positionValue(position: shown, duration: duration)))
+                    }
+                }
             Text(MusicCardRules.remaining(position: shown, duration: duration))
                 .frame(minWidth: 28, alignment: .leading)
         }
@@ -315,23 +326,21 @@ struct MusicVolumeControl: View {
                 .font(.system(size: iconSize))
                 .foregroundColor(Color(hex: "#8E939C"))
                 .frame(width: 13, alignment: .trailing)
+                .accessibilityHidden(true)
             MusicSlider(fraction: Double(v) / 100, accent: accent, enabled: volume != nil,
                         onChange: { onChange(MusicCardRules.volume(fraction: $0), false) },
                         onCommit: { onChange(MusicCardRules.volume(fraction: $0), true) })
                 .frame(width: width, height: 10)
+                .accessibilityRepresentation {
+                    // VoiceOver sees a slider: ±10 through onChange's final path; off until a read has said what the volume is.
+                    Slider(value: Binding(get: { Double(v) }, set: { if volume != nil { onChange(MusicCardRules.volume(fraction: $0 / 100), true) } }), in: 0...100,
+                           step: Double(MusicCardRules.volumeStep))
+                        .disabled(volume == nil)
+                        .accessibilityLabel("Volume")
+                        .accessibilityValue(Text(verbatim: "\(v)%"))
+                }
         }
         .help(Text(verbatim: "Volume \(v)%"))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume")
-        .accessibilityValue(Text(verbatim: "\(v)%"))
-        .accessibilityAdjustableAction { direction in
-            guard volume != nil else { return }
-            switch direction {
-            case .increment: onChange(MusicCardRules.stepped(v, by: 1), true)
-            case .decrement: onChange(MusicCardRules.stepped(v, by: -1), true)
-            @unknown default: break
-            }
-        }
     }
 }
 

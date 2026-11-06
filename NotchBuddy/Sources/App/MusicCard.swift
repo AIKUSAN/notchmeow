@@ -141,8 +141,10 @@ struct MusicCardState: Equatable, Sendable {
 enum MusicCardRules {
     /// The longest time the card writes (99:59:59). A number from another app beyond it is unknown.
     static let longest: Double = 359_999
-    /// One step of the volume's keyboard and VoiceOver adjustment.
-    static let volumeStep = 5
+    /// One step of the volume's VoiceOver adjustment (its Slider step), in percent.
+    static let volumeStep = 10
+    /// One step of the time bar's VoiceOver adjustment, in seconds.
+    static let seekStep = 5.0
     /// A volume drag sends at most one change in this time; the release always sends. No clock: the next drag step carries the latest value.
     static let volumeSendGap: TimeInterval = 0.12
     /// Shuffle and repeat are read back this long after the click: both apps answer a read taken straight after the set with the value from before it
@@ -206,6 +208,12 @@ enum MusicCardRules {
         return "-" + time(max(0, duration - position))
     }
 
+    /// The time bar's VoiceOver value: "1:17 of 3:24", or the position alone while the duration is unknown (the bar cannot seek then either).
+    static func positionValue(position: Double, duration: Double?) -> String {
+        guard seekTarget(fraction: 0, duration: duration) != nil, let duration = cleanDuration(duration) else { return time(position) }
+        return "\(time(min(max(0, position), duration))) of \(time(duration))"
+    }
+
     /// The played part of the bar.
     static func fraction(position: Double, duration: Double?) -> Double {
         guard let duration, duration > 0, position.isFinite else { return 0 }
@@ -230,7 +238,6 @@ enum MusicCardRules {
         return Int((f * 100).rounded())
     }
 
-    static func stepped(_ volume: Int, by steps: Int) -> Int { min(100, max(0, volume + steps * volumeStep)) }
 
     static func volumeSymbol(_ volume: Int) -> String {
         switch volume {

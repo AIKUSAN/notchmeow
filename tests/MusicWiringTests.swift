@@ -162,6 +162,11 @@ enum MusicWiringTests {
                      && v.contains("private var showControls: Bool { isHovered && MusicController.shared.trackTitle != nil }"))
         let viewBanned = ["appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "DispatchSource", "Task.sleep", "UserDefaults", "URLSession"]
         CT.check("the card's views log, store and fetch nothing, and keep no time of their own", viewBanned.filter { views.contains($0) }, [])
+        CT.section("VoiceOver (owner's ruling, 2026-11-06): both bars present as sliders, with a label, a value and an adjustable action; the old words are gone")
+        CT.check("both bars are represented, once each (time bar and volume bar)", count("accessibilityRepresentation", in: views), 2)
+        CT.checkTrue("the time bar says Playback position, the volume bar Volume", views.contains("\"Playback position\"") && views.contains("\"Volume\""))
+        CT.checkTrue("the time bar's value is MusicCardRules.positionValue(", views.contains("MusicCardRules.positionValue("))
+        CT.checkTrue("the old Seek label and the adjustable action are gone", !views.contains("\"Seek\"") && !views.contains("accessibilityAdjustableAction"))
 
         CT.section("option D's views: sizes are parameters (card C's are the defaults), the Music view's card and the note take plain values")
         let viewCard = source("MusicViewCard.swift")

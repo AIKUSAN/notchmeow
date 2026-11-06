@@ -108,7 +108,12 @@ enum MusicCardTests {
                                                                      MusicCardRules.seekTarget(fraction: -1, duration: 223), MusicCardRules.seekTarget(fraction: .nan, duration: 223)], [112, 222, 0, 0])
         CT.check("no seek without a duration of a second or more", [MusicCardRules.seekTarget(fraction: 0.5, duration: nil), MusicCardRules.seekTarget(fraction: 0.5, duration: 0.5), MusicCardRules.seekTarget(fraction: 0.5, duration: 1e12)], [nil, nil, nil])
         CT.check("volume from a bar", ([0, 0.004, 0.5, 0.626, 1, 2, -1, Double.nan] as [Double]).map(MusicCardRules.volume(fraction:)), [0, 0, 50, 63, 100, 100, 0, 0])
-        CT.check("volume steps of 5, within 0 to 100", [MusicCardRules.stepped(50, by: 1), MusicCardRules.stepped(98, by: 1), MusicCardRules.stepped(3, by: -1)], [55, 100, 0])
+        CT.check("VoiceOver steps: seek 5 s, volume 10", [MusicCardRules.seekStep, Double(MusicCardRules.volumeStep)], [5, 10])
+        CT.check("the time bar's value: position of duration, the position alone when the duration is unknown",
+                 [MusicCardRules.positionValue(position: 77, duration: 204), MusicCardRules.positionValue(position: 0, duration: 204),
+                  MusicCardRules.positionValue(position: 77, duration: nil), MusicCardRules.positionValue(position: 77, duration: 0),
+                  MusicCardRules.positionValue(position: 300, duration: 204)],
+                 ["1:17 of 3:24", "0:00 of 3:24", "1:17", "1:17", "3:24 of 3:24"])
         CT.check("the speaker", [0, 20, 50, 90].map(MusicCardRules.volumeSymbol), ["speaker.slash.fill", "speaker.wave.1.fill", "speaker.wave.2.fill", "speaker.wave.3.fill"])
         CT.check("a drag sends at most every 0.12 s; the release always", [
             MusicCardRules.sendsVolume(lastSent: nil, now: t0, final: false),
