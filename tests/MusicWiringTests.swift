@@ -138,7 +138,7 @@ enum MusicWiringTests {
         CT.check("the island feeds the card from the controller", viewNeedles.filter { !v.contains($0) }, [])
         let faceNeedles = [
             "Text(\"Allow NotchMeow to control \\(app.label)\")", "Button(\"Open Settings…\", action: actions.openSettings)", "Text(\"Not playing\")",
-            "Button(\"Open \\(app.label)\", action: actions.open)", "MusicArtworkView(cover: model.cover, accent: accent)", "Color(hex: app.accentHex)",
+            "Button(\"Open \\(app.label)\", action: actions.open)", "MusicArtworkView(cover: model.cover, accent: accent, corner: metrics.coverCorner, glyph: metrics.coverGlyph)", "Color(hex: app.accentHex)",
             "TimelineView(.animation(minimumInterval: 0.5, paused: !model.playing || !model.onScreen || model.clock == nil))",
             "ViewThatFits(in: .horizontal)",
         ]
@@ -150,6 +150,24 @@ enum MusicWiringTests {
                      && v.contains("private var showControls: Bool { isHovered && MusicController.shared.trackTitle != nil }"))
         let viewBanned = ["appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "DispatchSource", "Task.sleep", "UserDefaults", "URLSession"]
         CT.check("the card's views log, store and fetch nothing, and keep no time of their own", viewBanned.filter { views.contains($0) }, [])
+
+        CT.section("option D's views: sizes are parameters (card C's are the defaults), the Music view's card and the note take plain values")
+        let viewCard = source("MusicViewCard.swift")
+        CT.checkTrue("MusicViewCard.swift is GitHub-only", viewCard.hasPrefix("#if !APPSTORE") && viewCard.hasSuffix("#endif\n"))
+        let metricNeedles = [
+            "var metrics = MusicCardMetrics.card", "static let card = MusicCardMetrics()",
+            "static let view = MusicCardMetrics(rowTop: 10, buttonRoom: 0, trailing: 18, cover: 56,",
+            "MusicVolumeControl(volume: model.volume, accent: accent, onChange: actions.volume, width: metrics.volumeWidth, iconSize: metrics.volumeIcon)",
+            ".frame(width: metrics.play, height: metrics.play)", "if metrics.appLine {",
+        ]
+        CT.check("card C's card takes its sizes from MusicCardMetrics", metricNeedles.filter { !views.contains($0) }, [])
+        let viewCardNeedles = [
+            "struct MusicNoteIcon: View", "if look != .hidden {", "Image(systemName: \"music.note\")", ".frame(width: 30, height: 22)", "tint.opacity(0.18)",
+            "if case .playing(let app) = look {", "MusicCardContent(model: model, actions: actions, metrics: .view)", "CardBackground(wash: nil)",
+            "Text(\"Nothing playing\")", "ForEach([MusicApp.spotify, .appleMusic], id: \\.self)", "Button(\"Open \\(app.label)\") { openApp(app) }",
+        ]
+        CT.check("the Music view's card and the note", viewCardNeedles.filter { !viewCard.contains($0) }, [])
+        CT.check("the Music view's card logs, stores and fetches nothing, and keeps no time of its own", viewBanned.filter { viewCard.contains($0) }, [])
 
         CT.section("the catalog: the idle name is Music, the pill is still githubOnly and still the same red")
         let lines = catalog.components(separatedBy: "\n")

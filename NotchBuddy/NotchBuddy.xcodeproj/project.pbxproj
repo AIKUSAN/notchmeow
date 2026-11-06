@@ -212,6 +212,7 @@
 		527A37826B694742D48CBFCA /* SidekickView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DE2C15FFA5FBECCB404E1F /* SidekickView.swift */; };
 		53883C7710969E786F89AB3A /* ProjectCatSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32F28B6EEFFEDB77F39BE6A2 /* ProjectCatSettings.swift */; };
 		541190BD06AFB23B4BDE39AB /* ShelfDragOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FEA2DB13CD7BC105DF72A7 /* ShelfDragOut.swift */; };
+		54A9A130F4517667240D64E8 /* MusicViewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED0E4B58899E8095F3C3D5C9 /* MusicViewCard.swift */; };
 		5502906DD38FF18A3218F542 /* ShelfDropReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FF9205BEEBD1CA342E1986 /* ShelfDropReader.swift */; };
 		554BD277846D2CA32E774369 /* SafeWebURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FDED98F7F6C755A72C97A3 /* SafeWebURL.swift */; };
 		5577D70720DC0766AC41086B /* SidekickSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70913BA673ADCBE2269BF45 /* SidekickSettingsView.swift */; };
@@ -250,6 +251,7 @@
 		5FE20DB30AEF15C26AFE8A65 /* CompanionWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4A9833D056E3B62B71D7CC /* CompanionWindow.swift */; };
 		60E361FFE84C387E5E3ED1AA /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE21C2B315D37AA70ED45E9 /* SoundEngine.swift */; };
 		60F90803B49F956A342F11C3 /* WardrobeAuto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31FC2647FE9464DDC31677D5 /* WardrobeAuto.swift */; };
+		6122CECBA153349FB78AA298 /* MusicViewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED0E4B58899E8095F3C3D5C9 /* MusicViewCard.swift */; };
 		612DBE7F00CB2228900A0580 /* DesktopCatDevModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6D196BABF39EDCD40E4CC5 /* DesktopCatDevModel.swift */; };
 		6142E617E450A38E069C11AE /* SidekickVoiceLocal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EA5540658156DE090242C6A /* SidekickVoiceLocal.swift */; };
 		61655B7D5ED96C5CD60AFAE7 /* ShelfDropLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2262D68EE85A8A9F20AFD4C8 /* ShelfDropLayer.swift */; };
@@ -836,6 +838,7 @@
 		E94CABDB9711F6D54CBD47F8 /* SidekickStuck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidekickStuck.swift; sourceTree = "<group>"; };
 		EA38DA1483DE2CFC9AD0D4F2 /* HookOwnership.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HookOwnership.swift; sourceTree = "<group>"; };
 		EBB84A66045EB20CAC93A8A6 /* AskQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskQuestion.swift; sourceTree = "<group>"; };
+		ED0E4B58899E8095F3C3D5C9 /* MusicViewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicViewCard.swift; sourceTree = "<group>"; };
 		EF42E5DDBA259FB4DF66B030 /* CatOutfit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatOutfit.swift; sourceTree = "<group>"; };
 		EF77A3321DA6922A6D1F39F4 /* EscapeRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EscapeRouting.swift; sourceTree = "<group>"; };
 		EFD62D68FEDE0AC79140EC41 /* SettingsDrafts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDrafts.swift; sourceTree = "<group>"; };
@@ -1021,6 +1024,7 @@
 				74E9AE27E8DFFB6599C42AAB /* MusicCardViews.swift */,
 				4F142FB3952B5F0639383047 /* MusicController.swift */,
 				AB73A27338BD32CB45CAA27F /* MusicFollow.swift */,
+				ED0E4B58899E8095F3C3D5C9 /* MusicViewCard.swift */,
 				DBA55C1125BA0E43D9DE616B /* MusicViewRules.swift */,
 				B89DA1A0C21AE3535A1760BB /* N8nPoller.swift */,
 				F1BD8F3CAA60CF37640759E1 /* NotchBuddyApp.swift */,
@@ -1487,6 +1491,7 @@
 				4AA56CEEFD16162D1C6B08C8 /* MusicCardViews.swift in Sources */,
 				5C6D0BC8C546718CAA82BF90 /* MusicController.swift in Sources */,
 				98291B39C95F1AD0D071C061 /* MusicFollow.swift in Sources */,
+				6122CECBA153349FB78AA298 /* MusicViewCard.swift in Sources */,
 				D357FA7FDC2B9D07625523A6 /* MusicViewRules.swift in Sources */,
 				0A267EE2955C7AD8E02A296C /* N8nPoller.swift in Sources */,
 				9AC1030B47D1623BCECFB4C9 /* NetworkMonitor.swift in Sources */,
@@ -1775,6 +1780,7 @@
 				160325C489F7EA069E13D63E /* MusicCardViews.swift in Sources */,
 				98BC47FE0D1050CCE95BBB1A /* MusicController.swift in Sources */,
 				00D58E30F881D03D6AE64111 /* MusicFollow.swift in Sources */,
+				54A9A130F4517667240D64E8 /* MusicViewCard.swift in Sources */,
 				032D778913D4A98E52740D48 /* MusicViewRules.swift in Sources */,
 				B410A12419784C61D6AB692E /* N8nPoller.swift in Sources */,
 				F011955BA83BB3D90520ED39 /* NetworkMonitor.swift in Sources */,
