@@ -26,8 +26,8 @@ enum RequestEffect: Sendable, Equatable {
     case releasePill(String)
     case ledgerAnswered(session: String)
     case overview
-    case noteHandled         // the card note for a handled request; its pill is not carried
-    case noteStillWaiting
+    case noteHandled(pill: String)        // the removed front's pill: the card note says it was handled in the terminal
+    case noteStillWaiting(pill: String)   // the removed front's pill: the card note says it is still waiting
 }
 
 struct RequestConfig: Sendable, Equatable {
@@ -149,9 +149,9 @@ struct RequestQueue: Sendable, Equatable {
             } else if old.kind == .question || reason == .answered {
                 effects.append(.overview)
             } else if reason == .handedOff {
-                effects.append(.noteHandled)
+                effects.append(.noteHandled(pill: old.pillId))
             } else {
-                effects.append(.noteStillWaiting)
+                effects.append(.noteStillWaiting(pill: old.pillId))
             }
         }
         return (removed, effects)

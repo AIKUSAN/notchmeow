@@ -42,7 +42,7 @@ enum RequestQueueTests {
                      inputKey: text(d["inputKey"]), at: number(d["at"]))
     }
 
-    /// An effect as the fixture writes it. noteHandled and noteStillWaiting carry the removed front's pill in the JSON; the Swift cases have no payload, so that key is ignored.
+    /// An effect as the fixture writes it.
     static func effect(_ d: [String: Any]) -> RequestEffect {
         switch text(d["do"]) {
         case "show": return .show(id: text(d["id"]))
@@ -51,8 +51,8 @@ enum RequestQueueTests {
         case "releasePill": return .releasePill(text(d["pill"]))
         case "ledgerAnswered": return .ledgerAnswered(session: text(d["session"]))
         case "overview": return .overview
-        case "noteHandled": return .noteHandled
-        case "noteStillWaiting": return .noteStillWaiting
+        case "noteHandled": return .noteHandled(pill: text(d["pill"]))
+        case "noteStillWaiting": return .noteStillWaiting(pill: text(d["pill"]))
         default: fatalError("unknown effect: \(d)")
         }
     }
