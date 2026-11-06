@@ -29,35 +29,41 @@
 Rust gets two comment lines only, and no cargo run.
 
 **Base.** Make a new branch `b1/request-queue` in a git worktree from `main`. This plan was dry-run against `main` at **`2cb10adf`**: every **Find** block below was checked by script to occur exactly once in its file at that commit. **If a Find block no longer occurs exactly once, stop and report; do not guess.** Line numbers are those of `2cb10adf`.
-- The dry-run checked 45 Find blocks and 22 pin anchors (Tasks 5.8 and 6.11), and every one occurs exactly once.
+- The dry-run checked 47 Find blocks and 22 pin anchors (Tasks 5.8 and 6.11), and every one occurs exactly once.
 - There is one deliberate exception: the Projects feed line in `windows/scripts/cat-tests/focus-wiring.test.mjs` occurs twice (lines 100 and 102), and both lines change.
 
 ---
 
-## Owner decisions
+## Owner decisions (all six decided 2026-11-06: as recommended)
 
 The tasks are written for the recommended answers, so the plan can be built as soon as these are answered. A different answer changes only the tasks named.
 
 1. **Does a question that arrives while an approval card is on screen take the screen (the approval comes back after the question), or wait its turn in strict arrival order?**
+   - **Decided 2026-11-06: as recommended.**
    - Recommended: **it takes the screen**, as F11 describes. The approval stays first among the approvals. When it comes back, its 600 ms click guard starts again.
    - The answer is one flag, `questionsFirst` (default `true`). "Strict order" sets it `false` and adds nothing.
    - Tasks: 1, 2, 3 (the flag's default and the cases), 4.
 2. **Show a "1 of N" counter on the card when more requests wait?**
+   - **Decided 2026-11-06: as recommended.**
    - Recommended: **no new element in this plan.** Shipped cards are not restyled. The pill's approval badge, the Projects waiting count and the island staying open already say that something waits.
    - If yes, a follow-up task adds `"\(i)/\(n)"` in the question card's existing grey 10 pt counter style (`IslandViewContent.swift:546-549`), with a render for the owner.
    - Tasks: none (a yes adds one task after Task 6).
 3. **Does a request that goes to the back of the queue play the approval sound when it arrives?**
+   - **Decided 2026-11-06: as recommended.**
    - Recommended: **yes, once on arrival**, as every request does today. Moving up to the front plays nothing.
    - Tasks: 4, 6.
 4. **How many requests may wait per kind, and what happens past that?**
+   - **Decided 2026-11-06: as recommended.** Owner's addition: a request handed back past the cap does **not** count as a Projects wait (Tasks 1, 5, 6).
    - Recommended: **16 approvals and 16 questions.** That matches projects-core's `PENDING_MAX` of 16 per session.
    - The request past the cap (the **newest**) is handed back at once: "ask" on the Mac, a decline on Windows and Linux. An older card is never dropped to make room.
    - Tasks: 1 to 6.
 5. **A Projects row click for a session whose request is queued but not at the front: what does it do?**
+   - **Decided 2026-11-06: as recommended.**
    - Recommended: **as today.** It brings that session's app forward, so the user can answer there.
    - The order changes only by arrival and resolution, never by a click. A row whose session owns the front card opens that card, as today.
    - Tasks: 5 (Mac), 6 (Windows).
 6. **When the card on screen leaves without a click (handled in the terminal, or timed out) and another request waits, is the "Handled in …" / "Still waiting in …" note shown first?**
+   - **Decided 2026-11-06: as recommended.**
    - Recommended: **no.** The next card shows at once and the note is skipped. The note shows only when nothing else waits, as today.
    - Tasks: 1, 4.
 
@@ -172,6 +178,8 @@ The five failure modes most likely to reach a user. Each one has a pinned test i
 
 **`admits(kind)`.** The kind has fewer than `maxPerKind` entries.
 
+**`countsAsWait(kind)`** (owner, 2026-11-06). Whether a new request of this kind may be fed to Projects as a wait. It equals `admits(kind)`. A request handed back past the cap is never fed to Projects, so it never counts as waiting. A stepped-back request is not a queue request and is fed as today (an in-app wait).
+
 **Projects (not in the queue).** Projects' waiting count is the number of **sessions** with a live ask, and a card ask lives for 120 s (approval) or 130 s (question) **from arrival** (`shared/projects-core.js` `liveAsk`). A queued request is fed to Projects at arrival, like any request, so Projects needs no change. Task 1 pins this invariant with a check against `projects-core.js`.
 
 ---
@@ -216,6 +224,7 @@ The five failure modes most likely to reach a user. Each one has a pinned test i
   - `event`: `resolved`, `hold`, `pillHeld`, `effects`
   - `prune`: `removed`, `effects`
   - `cardOnScreen`: `onScreen` (that op has `front`, `expanded` and `view` instead of an entry)
+  - `countsAsWait`: `counts` (that op has `kind`)
 - Effects are `{"do": "show"|"badge"|"handBack"|"releasePill"|"ledgerAnswered"|"overview"|"noteHandled"|"noteStillWaiting", "id"?, "pill"?, "session"?}`.
 
 - [ ] **1.1 Write `reference.py`.**
@@ -247,6 +256,8 @@ The five failure modes most likely to reach a user. Each one has a pinned test i
 | `prune-boundary` | `prune(114999)` removes nothing; `prune(115000)` removes |
 | `question-leaves-to-overview` | a question front leaving with nothing else (every reason) gives `overview`, never a note |
 | `cap-hands-back-newest` | 16 approvals admitted; the 17th gives `admitted false`, `handBack a17`; the order keeps a1..a16; a question is still admitted |
+| `cap-hand-back-is-no-projects-wait` | with 16 approvals queued: `countsAsWait(approval)` gives `false` and `countsAsWait(question)` gives `true`; after a1 leaves `answered`, `countsAsWait(approval)` gives `true` again |
+| `empty-queue-counts` | on an empty queue, `countsAsWait` gives `true` for both kinds |
 | `event-resolves-matching-only` | a1 (Bash, k1) and a2 (Bash, k2), same s1: PostToolUse(Bash, k2) resolves a2 only, `hold false` |
 | `event-holds-same-session` | PreToolUse from s1 with a1 waiting: `resolved []`, `hold true` |
 | `event-other-session-passes` | an event from s2 on the same pill: `resolved []`, `hold false`, `pillHeld true` |
@@ -306,6 +317,7 @@ struct RequestQueue: Sendable, Equatable {
     func first(_ kind: RequestKind) -> RequestEntry?
     func contains(_ id: String) -> Bool
     func admits(_ kind: RequestKind) -> Bool
+    func countsAsWait(_ kind: RequestKind) -> Bool   // == admits(kind): a request handed back past the cap is never a Projects wait
     func waiting(onPill pill: String, kind: RequestKind? = nil) -> Bool
     mutating func admit(_ entry: RequestEntry) -> (admitted: Bool, effects: [RequestEffect])
     mutating func leave(_ ids: [String], reason: RequestLeave) -> [RequestEffect]
@@ -363,7 +375,7 @@ export function pendingVerdict(eventName: string, sameSession: boolean, sameTool
 export class RequestQueue {
   constructor(config?: RequestConfig);
   get front(): RequestEntry | null; get isEmpty(): boolean; get entries(): readonly RequestEntry[];
-  first(kind: RequestKind): RequestEntry | null; contains(id: string): boolean; admits(kind: RequestKind): boolean;
+  first(kind: RequestKind): RequestEntry | null; contains(id: string): boolean; admits(kind: RequestKind): boolean; countsAsWait(kind: RequestKind): boolean;
   waiting(pillId: string, kind?: RequestKind): boolean;
   admit(entry: RequestEntry): { admitted: boolean; effects: RequestEffect[] };
   leave(ids: string[], reason: RequestLeave): RequestEffect[];
@@ -464,6 +476,24 @@ export class RequestQueue {
   - Leaving the view or folding the island leaves the question queued until it is answered, handed off or timed out.
 
 **Steps.**
+
+**Gates first** (owner, 2026-11-06). Both run before any rewiring step. If either gate fails, the task stops and reports, and steps 4.1 onward do not start.
+
+- [ ] **4.0a Gate: the `@Published var requests` shape compiles under the app's Swift 6 settings.**
+  - Add only the two `AppState` properties from step 4.9 (`@Published var requests = RequestQueue()` and `@Published var questionCardId: String = ""`). Task 2's `RequestQueue.swift` is already in `Sources/App/`.
+  - Run `cd NotchBuddy && xcodegen && xcodebuild -scheme NotchBuddy -configuration Debug build`.
+  - Pass: `** BUILD SUCCEEDED **`, with no new error or warning naming `requests`, `RequestQueue`, `Sendable`, `MainActor` or "isolated default value".
+  - Fail: stop, and report the compiler's exact lines. Do not change the queue's shape or isolation on your own; the controller decides.
+  - On a pass, keep the two properties: step 4.9's insertion is then already done, and only its `cardWaiting` replacement remains.
+- [ ] **4.0b Gate: `scripts/fake-terminal-events.py` can hold a request open.**
+  - Read the script. It holds a request open if its `send()` leaves the socket open on a `PermissionRequest` until a reply line or its `permission_timeout`. Lines 32 to 45 at `2cb10adf` show `s.settimeout(permission_timeout if payload.get("hook_event_name") == "PermissionRequest" else 5)` and a `recv` loop, but it sends one event at a time.
+  - Check that two requests can be held **at once**: the queue needs two or three open connections in parallel, and an `AskUserQuestion` sent with `nm_kind: "ask_user_question"`.
+  - Run `bash scripts/test-fake-terminal-events.sh`. Pass: it exits 0 against its own socket, never the app's.
+  - If the script cannot hold several requests at once, or cannot send a question, add the smallest extension and say so in the report and the ledger:
+    - a `--parallel N` flag that opens N `PermissionRequest` connections from N sessions in threads, then waits for each reply;
+    - a `--question` flag that sends one `ask_user_question` payload the same way.
+    - Add a matching case to `scripts/test-fake-terminal-events.sh`, using its own socket.
+  - If even that cannot work (for example, the test harness cannot answer from a fake server), stop and report.
 
 - [ ] **4.1 Replace the fd fields.** **Find** in `NotchBuddy/Sources/App/HookServer.swift` (once):
 
@@ -570,7 +600,7 @@ Write `@MainActor private func gateRequests(name:sessionId:pillId:tool:inputKey:
   - **Find** (once) `            } else if isAlert && state.pendingApproval == nil {` and replace it with `            } else if isAlert && state.requests.isEmpty {`.
   - **Find** (once) `        } else if isAlert && (view == .approval || view == .question || state.pendingApproval == nil) {` and replace it with `        } else if isAlert && (view == .approval || view == .question || state.requests.isEmpty) {`.
   - **Find** (once) `            guard !respectsCard || state.pendingApproval?.pillId != id else { return }` and replace it with `            guard !respectsCard || !state.requests.waiting(onPill: id, kind: .approval) else { return }`.
-- [ ] **4.9 AppState.**
+- [ ] **4.9 AppState.** Gate 4.0a has already made the insertion below; check that it is there, and do the `cardWaiting` replacement.
   - **Find** in `NotchBuddy/Sources/App/AppState.swift` (once):
 
 ```text
@@ -613,7 +643,7 @@ and replace it with:
   - Answering it brings back the first approval, with its buttons dead for 600 ms.
   - Allow brings the second.
   - Record the run in the ledger.
-  - If `fake-terminal-events.py` cannot send a held request, record "owed to the owner" and go on.
+  - Use the script as gate 4.0b left it, including its `--parallel` and `--question` flags if that gate added them.
 
 ## Task 5: Mac readers and pins
 
@@ -727,6 +757,44 @@ Replace it with:
 
 Update the doc comment above it to say "the session's request at the front of the queue opens its card; a queued one, or none, brings its app forward (owner decision 5)".
 
+- [ ] **5.7b A request handed back past the cap is no Projects wait (owner, 2026-11-06).** Today the feed runs before the ask-at-once checks. Keep that order, and skip the feed only for a request that would reach the queue and find it full.
+  - In the permission handler, **Find** in `NotchBuddy/Sources/App/HookServer.swift` (once):
+
+```text
+        let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload["tool_name"] as? String ?? "")
+        ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
+```
+
+Replace it with:
+
+```swift
+        let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload["tool_name"] as? String ?? "")
+        // A request that would be handed back past the queue's cap is no wait on the notch: Projects never hears of it (B1, owner 2026-11-06).
+        let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)
+            && (payload["tool_name"] as? String) != "AskUserQuestion" && !state.requests.countsAsWait(.approval)
+        if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }
+```
+
+  - In the question handler, **Find** in `NotchBuddy/Sources/App/HookServer.swift` (once):
+
+```text
+        let waitIn = stepped?.host
+        ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
+```
+
+Replace it with:
+
+```swift
+        let waitIn = stepped?.host
+        // As the permission handler: a question handed back past the cap is no Projects wait (B1, owner 2026-11-06).
+        let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) && !state.requests.countsAsWait(.question)
+        if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }
+```
+
+  - The text `ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)` is kept whole, so the pins in `FocusAwareWiringTests` (lines 42 and 48) and `ProjectsWiringTests.feedLine` still find it. Run both after this step. If a pin compares the full line with its indentation, re-anchor it on the substring and keep its intent.
+  - Add to `RequestQueueWiringTests` (step 5.1): "a request handed back past the cap is no Projects wait": `count("let handedBackPastCap = stepped == nil", in: hooks) == 2`, `count("if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }", in: hooks) == 2`, and `count("countsAsWait(", in: hooks) == 2`.
+  - The feed's arrival-time check and Task 4's admission read the same queue on the main actor in one synchronous run, so nothing can change the cap between them.
+
 - [ ] **5.8 Rewrite the pins that read old text.** Each item names a unique anchor in the test file. Replace the assertion with one that checks the new text, and keep its intent.
   - `tests/HookOriginWiringTests.swift`:
     - **Find** `CT.check("the verdict compares the session, once"`. The new assertion: `count("gateRequests(name: name, sessionId: sessionId, pillId: agentId", in: hooks) == 1`, and `rules`-free.
@@ -814,10 +882,9 @@ Insert before it:
   - `Bridge.approvalDecision` stays the first line after the sound.
   - Replace the direct clears with `settleRequest(this, req.requestId, "answered")`.
   - `this.fsm.pinned = false` only when `State.requests.isEmpty`.
-- **The Projects feed.**
-  - A Claude App request behind another card is now queued in the notch: a card wait, not an in-app wait.
-  - The call passes `null` unless the queue is full: `cardlessClaudeAppHost(payload, State.requests.admits("approval") ? null : "")`.
-  - `""` never equals a real request id, so a full queue counts as handed back.
+- **The Projects feed** (step 6.3).
+  - A Claude App request behind another card is now queued in the notch, so it is a card wait, not an in-app wait. `cardlessClaudeAppHost` gets `null` as its pending id.
+  - A request the queue would hand back past its cap is not fed to Projects at all (owner, 2026-11-06).
   - `cardlessClaudeAppHost` itself and `b8-projects.test.mjs` are unchanged.
 
 **Steps.**
@@ -841,9 +908,16 @@ Insert before it:
 Replace it with:
 
 ```ts
-  // A Claude app request behind another card waits in the notch's queue (a card wait); only a full queue hands it back to the app (B1).
-  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.requests.admits("approval") ? null : ""));
+  // A Claude app request behind another card waits in the notch's queue (a card wait), so no pending id is passed. A request the queue would hand back past
+  // its cap is no wait at all: Projects never hears of it (B1, owner 2026-11-06).
+  const handedBackPastCap = payload.hook_event_name === "PermissionRequest" && !stepBack && (isClaudeDesktopTag(payload.nm_agent) || validateAgent(payload.nm_agent) === null)
+    && payload.tool_name !== "AskUserQuestion" && !(payload.request_id && expiredApprovals.has(payload.request_id)) && !State.requests.countsAsWait("approval");
+  if (!handedBackPastCap) State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, null));
 ```
+
+The agent test is the one `handleHook` applies a few lines below (`fromClaudeApp ? null : validateAgent(...)`): a Claude Code or Claude app request reaches the queue, and a tagged agent's is declined without being queued. Together with the stepped-back, `AskUserQuestion` and already-expired checks, it matches the conditions under which the `PermissionRequest` case would call `admit`.
+- Add to `request-queue-wiring.test.mjs` (step 6.1): "a request handed back past the cap is no Projects wait". Assert that `const handedBackPastCap =` occurs once, that it contains `State.requests.countsAsWait("approval")`, and that `if (!handedBackPastCap) State.projects.hook(` occurs once, before `const name = payload.hook_event_name`.
+- `b8-projects.test.mjs` is unchanged, because `cardlessClaudeAppHost` itself does not change.
 
 - [ ] **6.4 Stamp the order.** **Find** (once):
 
@@ -1009,6 +1083,10 @@ Insert before it one bullet:
 
 - **Nothing forbidden is needed.** There is no new timer: the per-request one-shots exist today. No hook is blocked longer, nothing is answered automatically, and nothing is restyled.
 - **Known limits.**
-  - On the Mac, a request handed back because the queue is full (the 17th) has already been fed to Projects as a card wait, so it counts as waiting for up to 120 s.
   - Half-made picks on a question are cleared when the question comes back (it is rebuilt).
   - A request queued for most of its life shows briefly before its deadline.
+- **Out of scope: a follow-up (pre-existing, not fixed by this plan).**
+  - While an approval waits, the Mac drops its own session's other events that do not resolve it (`HookOrigin.pendingVerdict`'s `.holds`, today's rule).
+  - With a queue, this means: when two approvals from one session wait and the first is answered, that tool's `PostToolUse` (and its diff step) is dropped while the second still waits.
+  - This plan keeps today's hold rule unchanged and pins it in `event-holds-same-session`. A follow-up could let a non-resolving `PostToolUse` through, and it would change `pendingVerdict` and that case.
+- **Fixed by owner decision (2026-11-06):** a request handed back past the cap is never fed to Projects (`countsAsWait`; Tasks 1, 5.7b, 6.3), so it never counts as waiting.
