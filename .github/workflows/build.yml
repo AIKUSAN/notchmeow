@@ -135,6 +135,9 @@ jobs:
         env:
           NM_SKIP_REAL_KEYCHAIN: "1"
 
+      - name: Request queue on the Mac (RequestQueue against tests/fixtures/requests/)
+        run: bash scripts/test-request-queue.sh
+
       - name: Shelf rules on the Mac (zoneAt, shelfClean, shelfAdd and the strict JSON reader against the fixtures)
         run: bash scripts/test-shelf-rules.sh
 
