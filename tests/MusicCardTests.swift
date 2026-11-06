@@ -70,12 +70,12 @@ enum MusicCardTests {
         CT.check("remaining", [MusicCardRules.remaining(position: 72, duration: 223), MusicCardRules.remaining(position: 300, duration: 223),
                                MusicCardRules.remaining(position: 5, duration: nil), MusicCardRules.remaining(position: 5, duration: 0)], ["-2:31", "-0:00", "", ""])
         CT.check("the title: the track's, else the app's name", [MusicCardRules.title("Song", app: .spotify), MusicCardRules.title(nil, app: .spotify), MusicCardRules.title("", app: .appleMusic)], ["Song", "Spotify", "Apple Music"])
-        CT.check("the second line: artist · album · app", [
-            MusicCardRules.subtitle(artist: "Juniper Vale", album: "Northbound", app: .spotify),
-            MusicCardRules.subtitle(artist: "Juniper Vale", album: nil, app: .appleMusic),
-            MusicCardRules.subtitle(artist: nil, album: "Northbound", app: .spotify),
-            MusicCardRules.subtitle(artist: "", album: "", app: .appleMusic),
-        ], ["Juniper Vale · Northbound · Spotify", "Juniper Vale · Apple Music", "Northbound · Spotify", "Apple Music"])
+        CT.check("the second line: artist · album", [
+            MusicCardRules.subtitle(artist: "Juniper Vale", album: "Northbound"),
+            MusicCardRules.subtitle(artist: "Juniper Vale", album: nil),
+            MusicCardRules.subtitle(artist: nil, album: "Northbound"),
+            MusicCardRules.subtitle(artist: "", album: ""),
+        ], ["Juniper Vale · Northbound", "Juniper Vale", "Northbound", ""])
         CT.check("track keys", [MusicCardRules.trackKey(app: .spotify, track: MusicTrack(name: "A", artist: "B", album: "C")),
                                 MusicCardRules.trackKey(app: .appleMusic, track: MusicTrack(name: nil, artist: nil, album: nil))], ["spotify\nA\nB\nC", nil])
 

@@ -30,13 +30,13 @@ struct RenderMusic {
         _ = NSApplication.shared
         let now = Date()
         let lantern = MusicCardModel(
-            face: .track(.spotify), title: "Lantern Light", subtitle: MusicCardRules.subtitle(artist: "Juniper Vale", album: "Northbound", app: .spotify),
+            face: .track(.spotify), title: "Lantern Light", subtitle: MusicCardRules.subtitle(artist: "Juniper Vale", album: "Northbound"),
             playing: true, clock: MusicClock(anchor: 72, at: now, playing: true, duration: 223), shuffle: true, repeatMode: .off, volume: 62, cover: sampleCover())
         let blueHour = MusicCardModel(
-            face: .track(.appleMusic), title: "Blue Hour", subtitle: MusicCardRules.subtitle(artist: "Marisol Reyes", album: "Tidewater", app: .appleMusic),
+            face: .track(.appleMusic), title: "Blue Hour", subtitle: MusicCardRules.subtitle(artist: "Marisol Reyes", album: "Tidewater"),
             playing: false, clock: MusicClock(anchor: 41, at: now, playing: false, duration: 245), shuffle: false, repeatMode: .one, volume: 40)
         let firstRead = MusicCardModel(
-            face: .track(.spotify), title: "Lantern Light", subtitle: MusicCardRules.subtitle(artist: "Juniper Vale", album: nil, app: .spotify),
+            face: .track(.spotify), title: "Lantern Light", subtitle: MusicCardRules.subtitle(artist: "Juniper Vale", album: nil),
             playing: true, clock: MusicClock(anchor: 0, at: now, playing: true, duration: nil))
 
         var rows: [NSBitmapImageRep] = []

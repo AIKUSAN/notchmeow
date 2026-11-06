@@ -4500,7 +4500,7 @@ struct MusicCardView: View {
         return MusicCardModel(
             face: face,
             title: MusicCardRules.title(controller.trackTitle, app: app),
-            subtitle: MusicCardRules.subtitle(artist: controller.artist, album: controller.album, app: app),
+            subtitle: MusicCardRules.subtitle(artist: controller.artist, album: controller.album),
             playing: appState.musicPlaying,
             onScreen: onScreen,
             clock: controller.clock,

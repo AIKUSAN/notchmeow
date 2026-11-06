@@ -160,9 +160,9 @@ enum MusicCardRules {
         return title
     }
 
-    /// The second line: artist · album · app, each part only when known.
-    static func subtitle(artist: String?, album: String?, app: MusicApp) -> String {
-        ([artist, album].compactMap { $0 }.filter { !$0.isEmpty } + [app.label]).joined(separator: " · ")
+    /// The second line: artist · album, each part only when known.
+    static func subtitle(artist: String?, album: String?) -> String {
+        [artist, album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A track as the notifications and the pill's read describe it: the app and the cleaned title, artist and album. nil when none is known.
