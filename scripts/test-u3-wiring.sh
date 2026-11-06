@@ -28,5 +28,13 @@ lines "neither card opens in front"                    $A/HookServer.swift "if f
 lines "the frontmost app is read in one place"         $A/FocusAwareApp.swift "NSWorkspace.shared.frontmostApplication" 1
 hasnt "the pure rule reads nothing of the system"      $A/FocusAware.swift "NSWorkspace"
 
+# F13: the island's text fields take no Writing Tools; the chat's pop-out window keeps it.
+has   "the one helper"                                  $A/IslandViewContent.swift "writingToolsBehavior(inWindow ? .automatic : .disabled)"
+lines "Question, Mail body, Mail fields, chat field"    $A/IslandViewContent.swift ".islandWritingTools(" 4
+has   "the chat field keeps it in the window"           $A/IslandViewContent.swift ".islandWritingTools(inWindow: inWindow)"
+has   "the conversation list knows where it is"         $A/IslandViewContent.swift "ConversationListPane(state: state, inWindow: inWindow)"
+has   "the rename field too"                            $A/CompanionViews.swift ".islandWritingTools(inWindow: inWindow)"
+lines "no other place sets the behaviour"               $A/IslandViewContent.swift "writingToolsBehavior(" 1
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
