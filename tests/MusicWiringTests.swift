@@ -224,6 +224,9 @@ enum MusicWiringTests {
         CT.check("release and debug require it", count("[ \"$musicart\" = 1 ] ||", in: binary), 2)
         CT.checkTrue("the App Store build must not have it", binary.contains("[ \"$musicart\" = 0 ] ||"))
         CT.checkTrue("the marker is kept alive in the loader", source("MusicArtworkLoader.swift").contains("session.sessionDescription = Self.marker"))
+        CT.checkTrue("it looks for the Music view's marker (option D)", binary.contains("has NM_MUSIC_VIEW_IN_TOP_BAR && musicview=1"))
+        CT.check("release and debug require it", count("[ \"$musicview\" = 1 ] ||", in: binary), 2)
+        CT.checkTrue("the App Store build must not have it", binary.contains("[ \"$musicview\" = 0 ] ||"))
 
         CT.finish()
     }

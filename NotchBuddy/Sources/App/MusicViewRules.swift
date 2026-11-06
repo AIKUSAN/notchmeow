@@ -15,7 +15,7 @@ enum MusicCardPlace: Hashable, Sendable {
 }
 
 enum MusicViewRules {
-    /// The note shows while Spotify or Apple Music runs; an app that announces a play counts as running even before its launch is seen.
+    /// The note shows while Spotify or Apple Music runs (the apps in `running`). A shown app that is playing shows the dot even before its launch was seen: that is the only branch that counts an app as running without it being in `running`.
     static func noteLook(running: Set<MusicApp>, shown: MusicApp?, playing: Bool) -> MusicNoteLook {
         if playing, let shown { return .playing(shown) }
         return running.isEmpty ? .hidden : .plain
