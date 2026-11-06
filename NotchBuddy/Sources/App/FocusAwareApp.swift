@@ -19,14 +19,9 @@ enum FocusAwareApp {
         let termProgram = payload["term_program"] as? String ?? ""
         let bundleId = payload["bundle_id"] as? String ?? ""
         let sessionId = SidekickLedger.sessionKey(payload)   // the ledger's own key (first non-empty, capped), so the hold matches the ledger's session
-        #if APPSTORE
-        let githubBuild = false
-        #else
-        let githubBuild = true
-        #endif
         let host = FocusAware.host(route: route, rawAgent: rawAgent, termProgram: termProgram, bundleId: bundleId, githubBuild: githubBuild)
-        // The only read of the frontmost app: only when the setting is on and the session's host is known (FocusAware.decide).
-        guard FocusAware.decide(enabled: true, host: host, frontmost: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }) else { return nil }
+        // The frontmost app is read only when the setting is on and the session's host is known (FocusAware.decide).
+        guard FocusAware.decide(enabled: true, host: host, frontmost: { frontmostBundleId() }) else { return nil }
 
         let pillId = HookOrigin.pillId(route)
         let mark = FocusAware.Mark(
@@ -43,4 +38,22 @@ enum FocusAwareApp {
         appendAppLog("nm.log", "\(kind == .permission ? "PermissionRequest" : "Question") stepped back [\(pillId)]")
         return mark
     }
+
+    /// A turn's end (Stop, StopFailure) from a session whose own app is in front (U3, upstream 9e95732): the user already sees it, so HookServer gives the pill its
+    /// badge with no sound and no card. Same switch, host and match as `stepBack`; the frontmost app is read only for those two events. No mark, no log, nothing kept.
+    static func endInFront(event: String, payload: [String: Any], route: HookOrigin.Route) -> Bool {
+        guard FocusAware.quietEndEvents.contains(event) else { return false }
+        let host = FocusAware.host(route: route, rawAgent: payload["nm_agent"] as? String ?? "", termProgram: payload["term_program"] as? String ?? "",
+                                   bundleId: payload["bundle_id"] as? String ?? "", githubBuild: githubBuild)
+        return FocusAware.quietEnd(event: event, enabled: AppState.shared.focusAware, host: host, frontmost: { frontmostBundleId() })
+    }
+
+    #if APPSTORE
+    private static let githubBuild = false
+    #else
+    private static let githubBuild = true
+    #endif
+
+    /// The one place the frontmost app is read (FocusAwareWiringTests counts it).
+    private static func frontmostBundleId() -> String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
 }

@@ -76,3 +76,9 @@ export function approvalTarget(tool: string, input: Record<string, unknown>): st
   }
   return tool;
 }
+
+/** The finished card's words after the pill's name (agentWho draws the name first): the agent is named unless the pill's own name already is it, case aside (upstream #593). With no agent to name, "finished". The Mac's `SessionStepText.finishedLabel`. */
+export function finishedLabel(agent: string | null, pillName: string | null | undefined): string {
+  if (!agent || agent.toLowerCase() === (pillName ?? "").toLowerCase()) return "finished";
+  return `${agent} finished`;
+}

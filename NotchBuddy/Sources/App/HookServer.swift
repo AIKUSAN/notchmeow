@@ -246,9 +246,25 @@ final class HookServer: @unchecked Sendable {
         chmod(path, 0o600)
         guard Darwin.listen(fd, 32) == 0 else { close(fd); return }
 
+        var streak = HookListen.FailureStreak()
         while true {
             let clientFD = Darwin.accept(fd, nil, nil)
-            guard clientFD >= 0 else { break }
+            guard clientFD >= 0 else {
+                // A failed accept never ends the listener (upstream #853): only a socket that is gone does (HookListen).
+                let code = errno
+                // The first pause of a streak is logged (errno only); a retry at once stays silent and keeps the streak.
+                if HookListen.afterFailedAccept(errno: code) == .pauseThenRetry, streak.shouldLog() {
+                    NSLog("HookServer: accept failed, retrying (errno \(code))")
+                }
+                switch HookListen.afterFailedAccept(errno: code) {
+                case .retry: continue
+                case .pauseThenRetry: usleep(HookListen.pauseMicroseconds); continue
+                case .stop:
+                    NSLog("HookServer: the relay socket stopped accepting (errno \(code))")
+                    return
+                }
+            }
+            streak.reset()
             // Reject connections from other users (same-UID check)
             var euid: uid_t = 0
             var egid: gid_t = 0
@@ -481,8 +497,10 @@ final class HookServer: @unchecked Sendable {
                 appendStep(id: agentId, step: finalText)
                 state.setFinalLine(id: agentId, finalText)
             }
-            SoundEngine.shared.play("finish")
-            if focused {
+            // The session's own app is in front: the finish is already in view, so the pill takes its badge with no sound and no card (U3, upstream 9e95732).
+            let endInFront = FocusAwareApp.endInFront(event: name, payload: payload, route: route)
+            if !endInFront { SoundEngine.shared.play("finish") }
+            if focused && !endInFront {
                 expandIfNeeded(to: .finished)
             } else {
                 setPillBadge(id: agentId, badge: .finished)
@@ -491,8 +509,10 @@ final class HookServer: @unchecked Sendable {
 
         case "StopFailure":
             state.updateTask(id: agentId, state: .error)
-            SoundEngine.shared.play("error")
-            if focused {
+            // As Stop: an error in the app in front takes only its badge (U3).
+            let endInFront = FocusAwareApp.endInFront(event: name, payload: payload, route: route)
+            if !endInFront { SoundEngine.shared.play("error") }
+            if focused && !endInFront {
                 expandIfNeeded(to: .error)
             } else {
                 setPillBadge(id: agentId, badge: .error)

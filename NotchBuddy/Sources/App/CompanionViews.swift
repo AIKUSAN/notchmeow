@@ -193,6 +193,8 @@ struct PoppedOutNote: View {
 /// The stored conversations, in the chat's pane. A tap opens one and shows the chat again.
 struct ConversationListPane: View {
     @ObservedObject var state: AppState
+    /// In the chat's pop-out window: its rename field keeps Writing Tools (U3).
+    var inWindow = false
     @ObservedObject private var store = Companion.shared.store
     @State private var renamingID: String?
     @State private var draft = ""
@@ -245,6 +247,7 @@ struct ConversationListPane: View {
             if renamingID == conversation.id {
                 TextField("Name", text: $draft)
                     .textFieldStyle(.plain)
+                    .islandWritingTools(inWindow: inWindow)
                     .font(.system(size: 12.5))
                     .onSubmit {
                         store.rename(id: conversation.id, title: draft)

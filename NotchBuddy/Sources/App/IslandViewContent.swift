@@ -574,6 +574,7 @@ struct QuestionView: View {
                             .font(.system(size: 12))
                             .foregroundColor(Color(hex: "#F5F6F8"))
                             .focused($otherFieldFocused)
+                            .islandWritingTools()
                             .onAppear { otherFieldFocused = true }
                             .onSubmit { commitOtherAndProceed(q: q, qi: qi, isLast: isLast) }
                             .onExitCommand { if qi < showOther.count { showOther[qi] = false } }
@@ -765,11 +766,17 @@ struct ErrorView: View {
 struct FinishedView: View {
     @ObservedObject var state: AppState
 
+    /// The agent the finished card names (U3, upstream #593): the pill's catalog name, nil for a pill the catalog does not list, and Claude Code when no pill is in front.
+    private var finishedAgent: String? {
+        guard let task = state.focusTask else { return "Claude Code" }
+        return PillCatalog.definition(for: task.id)?.name
+    }
+
     var body: some View {
         ZStack {
             CardBackground(wash: .green)
             VStack(alignment: .leading, spacing: 5) {
-                AgentWho(task: state.focusTask, label: "Claude Code finished")
+                AgentWho(task: state.focusTask, label: SessionStepText.finishedLabel(agent: finishedAgent, pillName: state.focusTask?.name))
                 Text({
                     if let fl = state.focusTask?.finalLine { return fl }
                     if let s = state.focusTask?.steps.last(where: { !$0.isDiffStep }) { return s }
@@ -1196,6 +1203,7 @@ struct MailView: View {
                 // Body — TextEditor scrolls internally when text overflows
                 TextEditor(text: $bodyText)
                     .scrollContentBackground(.hidden)
+                    .islandWritingTools()
                     .font(.system(size: 12.5))
                     .foregroundColor(Color(hex: "#F5F6F8"))
                     .frame(height: 44)
@@ -1436,7 +1444,7 @@ struct PromptView: View {
                         SidekickStatusChip(state: state)   // the empty chat's one chip: asking it is answered on this Mac (SidekickChat)
                     }
                 case .conversations:
-                    ConversationListPane(state: state)
+                    ConversationListPane(state: state, inWindow: inWindow)
                         .frame(maxHeight: .infinity)
                 }
 
@@ -1487,6 +1495,7 @@ struct PromptView: View {
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
                         .focused($focused)
+                        .islandWritingTools(inWindow: inWindow)
                         .onSubmit { sendMessage() }
 
                     if state.chatStreaming {
@@ -4819,6 +4828,13 @@ struct ContextChip: View {
     }
 }
 
+extension View {
+    /// The island's own text fields take no Writing Tools: on macOS 15 its button lands by the notch, over the island (upstream #936). The chat's pop-out window keeps it.
+    func islandWritingTools(inWindow: Bool = false) -> some View {
+        writingToolsBehavior(inWindow ? .automatic : .disabled)
+    }
+}
+
 struct MailField: View {
     let label: String
     let placeholder: String
@@ -4832,6 +4848,7 @@ struct MailField: View {
                 .frame(width: 44, alignment: .leading)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
+                .islandWritingTools()
                 .font(.system(size: 12.5))
                 .foregroundColor(Color(hex: "#F5F6F8"))
         }

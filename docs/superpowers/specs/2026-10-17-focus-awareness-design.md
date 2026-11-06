@@ -26,7 +26,7 @@ When an agent asks for permission or asks a question while the owner is already 
 ## Anti-goals (a failure even if it works)
 
 - NotchMeow approving, denying or "allowing" anything: the only answer this feature ever sends is the existing "ask".
-- A poll, a timer or an observer that runs while the island is hidden (the 0 % rule): the frontmost app is read once per request, at the moment it arrives, and nowhere else.
+- A poll, a timer or an observer that runs while the island is hidden (the 0 % rule): the frontmost app is read once per request, at the moment it arrives, and nowhere else. U3 (2026-11-05, Mac) adds one more moment: once per Stop or StopFailure, under the same switch and host, so a finish in the app in front is quiet (badge only).
 - A new permission prompt for the user: no Accessibility, no Screen Recording on the Mac.
 - Reading window titles, document names or any window content on any platform. The only thing read is which application is in front (its bundle ID on the Mac, its process image name on Windows, its window class on Linux), and it is compared and dropped, never logged or stored.
 - Stepping back when the match is only a guess. A host that cannot be named exactly is "not matched", and the card shows as today. Every doubt resolves to today's behaviour.

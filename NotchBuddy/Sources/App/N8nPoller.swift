@@ -8,7 +8,8 @@ import Foundation
 final class N8nPoller: @unchecked Sendable {
     static let shared = N8nPoller()
     private var timer: DispatchSourceTimer?
-    private var lastExecutionId: String = ""
+    /// Nil until the first finished execution is seen after launch: that one is only remembered, never replayed (ServiceTotals.n8nAnnounces).
+    private var lastExecutionId: String? = nil
 
     private init() {}
 
@@ -98,7 +99,12 @@ final class N8nPoller: @unchecked Sendable {
                 return
             }
 
+            let announce = ServiceTotals.n8nAnnounces(previous: self.lastExecutionId, id: id)
             self.lastExecutionId = id
+            guard announce else {
+                self.n8nLog("First execution seen id=\(id) — remembered, not replayed")
+                return
+            }
             let success = status == "success"
             self.n8nLog("New execution id=\(id) status=\(status)")
 

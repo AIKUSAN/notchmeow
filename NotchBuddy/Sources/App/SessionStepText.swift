@@ -86,6 +86,15 @@ enum SessionStepText {
         return "Runs"
     }
 
+    // MARK: - The finished card
+
+    /// The finished card's words after the pill's name (AgentWho draws the name first): the agent is named unless the pill's own name already is it, case aside
+    /// (upstream #593 said "Claude Code finished" for every agent). With no agent to name, "finished". The Windows twin is `finishedLabel` in `windows/src/core/steps.ts`.
+    static func finishedLabel(agent: String?, pillName: String?) -> String {
+        guard let agent, !agent.isEmpty, agent.lowercased() != pillName?.lowercased() else { return "finished" }
+        return "\(agent) finished"
+    }
+
     /// Collapses whitespace so a multi-line command stays one ticker row.
     private static func oneLine(_ text: String, limit: Int = 60) -> String {
         let collapsed = text.split(whereSeparator: { $0.isNewline || $0 == "\t" })
