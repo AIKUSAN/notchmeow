@@ -85,6 +85,9 @@ jobs:
       - name: Shelf contract (zone and shelf rules, fixtures, no drift)
         run: bash scripts/test-shelf-contract.sh
 
+      - name: "Request queue contract (B1 + F11: order, front, hang-up, expiry, session end, cap, fixtures, no drift)"
+        run: bash scripts/test-request-queue-contract.sh
+
       - name: Link contract (Noise vectors, pairing code, frames, flow, file names, fixtures, no drift)
         run: bash scripts/test-link-contract.sh
 
