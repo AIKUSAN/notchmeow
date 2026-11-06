@@ -28,6 +28,8 @@ final class MusicController: ObservableObject {
     @Published private(set) var repeatMode: MusicRepeat?
     @Published private(set) var volume: Int?
     @Published private(set) var cover: MusicCover?
+    /// Which of the two apps runs (option D: the note in the island's top bar shows while one does). One read at start, then the launch and terminate observers.
+    @Published private(set) var runningApps: Set<MusicApp> = []
 
     private var follow = MusicFollow()
     private var denied: Set<MusicApp> = []
@@ -45,12 +47,19 @@ final class MusicController: ObservableObject {
     private var cards: [MusicApp: MusicCardState] = [:]
     private var covers = MusicLRU<MusicCover>(capacity: MusicArtworkRule.cacheSize)
     private var cardOnScreen = false
+    /// The places a music card is on screen (MusicViewRules.places): card C's on the overview, the Music view's.
+    private var cardPlaces: Set<MusicCardPlace> = []
     private var readsInFlight: Set<MusicApp> = []
     private var readsAgain: Set<MusicApp> = []
     private var coverLoading: String?
     private var volumeSentAt: Date?
 
-    private var isPillActive: Bool {
+    /// Option D: the GitHub build follows both apps whether or not the pill shows, so nothing turns following off. The rules' `pillOn` (MusicFollow) is this,
+    /// always true; the generation stays as card C wrote it and nothing bumps it.
+    private let follows = true
+
+    /// The music pill is shown (Settings → Services → Music, "Also show music as a pill"). It decides only the pill, its card on the overview and the peek on play.
+    private var isPillShown: Bool {
         AppState.shared.activeIntegrations.contains("integration_music")
     }
 
@@ -77,7 +86,7 @@ final class MusicController: ObservableObject {
             notifTokens.append(token)
         }
 
-        // An app launches: read its state only if the pill is on and macOS has granted Automation for it
+        // An app launches: the note shows; its state is read only if macOS has already granted Automation for it
         let launch = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didLaunchApplicationNotification,
             object: nil,
@@ -88,7 +97,8 @@ final class MusicController: ObservableObject {
             guard let app = MusicApp.of(bundleId: bundleId) else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                guard self.isPillActive, UserDefaults.standard.bool(forKey: app.grantedKey) else { return }
+                self.runningApps.insert(app)
+                guard UserDefaults.standard.bool(forKey: app.grantedKey) else { return }
                 self.fetch(app)
             }
         }
@@ -107,25 +117,18 @@ final class MusicController: ObservableObject {
                 guard let self else { return }
                 self.follow.remove(app)
                 self.cards[app] = nil
+                self.runningApps.remove(app)
                 self.publish()
             }
         }
         notifTokens.append(terminate)
 
-        // The pill turned on: read every running, granted app; turned off: forget both
-        AppState.shared.$activeIntegrations
-            .sink { [weak self] integrations in
-                guard let self else { return }
-                self.generation += 1
-                if integrations.contains("integration_music") {
-                    for app in MusicApp.allCases where self.isRunning(app) && UserDefaults.standard.bool(forKey: app.grantedKey) {
-                        self.fetch(app)
-                    }
-                } else {
-                    self.clearState()
-                }
-            }
-            .store(in: &cancellables)
+        // One read at start (option D: followed whether or not the pill shows): which app runs, and the state of each running app already granted.
+        // From here the launch and terminate observers above keep runningApps; nothing polls.
+        runningApps = Set(MusicApp.allCases.filter { isRunning($0) })
+        for app in MusicApp.allCases where runningApps.contains(app) && UserDefaults.standard.bool(forKey: app.grantedKey) {
+            fetch(app)
+        }
 
         // The island expanded: each refused app that is running is asked once (no timer: the expansion is the only trigger)
         AppState.shared.$mode
@@ -139,9 +142,9 @@ final class MusicController: ObservableObject {
 
     // MARK: - What the apps say
 
-    /// What an app's notification says. Ignored while the pill is off, and for an unknown player state.
+    /// What an app's notification says. Ignored for an unknown player state.
     func receive(_ app: MusicApp, playerState: String?, name: String?, artist: String?, album: String?, position: Double? = nil, durationMs: Double? = nil) {
-        guard isPillActive, let playback = MusicPlayback.fromNotification(playerState) else { return }
+        guard let playback = MusicPlayback.fromNotification(playerState) else { return }
         let track = MusicTrack(name: name, artist: artist, album: album)
         follow.apply(app, playback, track)
         let newTrack = noteCard(app, playback, track, position: position, duration: durationMs.map { $0 / 1000 })
@@ -150,9 +153,9 @@ final class MusicController: ObservableObject {
         if newTrack, follow.shown == app { readCard(app) }
     }
 
-    /// macOS refused a script to this app (-1743). A refusal from an older generation, or while the pill is off, changes nothing.
+    /// macOS refused a script to this app (-1743). A refusal from an older generation changes nothing.
     func noteDenied(_ app: MusicApp, generation gen: Int) {
-        guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive) else { return }
+        guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows) else { return }
         denied.insert(app)
         lastDenied = app
         UserDefaults.standard.set(false, forKey: app.grantedKey)
@@ -173,7 +176,7 @@ final class MusicController: ObservableObject {
         let gen = generation
         Task {
             let result = await send(app, MusicFollow.readScript(for: app), generation: gen)
-            guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive),
+            guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows),
                   isRunning(app),
                   case .success(let values) = result, values.count >= 4,
                   let playback = MusicPlayback.fromScript(values[0]) else { return }
@@ -189,7 +192,7 @@ final class MusicController: ObservableObject {
     private func recheckRefusals() {
         let running = Set(MusicApp.allCases.filter(isRunning))
         let gen = generation
-        for app in MusicFollow.shouldRecheck(denied: denied, running: running, pillOn: isPillActive) {
+        for app in MusicFollow.shouldRecheck(denied: denied, running: running, pillOn: follows) {
             (app == .spotify ? spotifyQueue : appleMusicQueue).async {
                 let desc = NSAppleEventDescriptor(bundleIdentifier: app.bundleId)
                 let status = withExtendedLifetime(desc) {
@@ -203,16 +206,9 @@ final class MusicController: ObservableObject {
 
     /// Allowed clears the app's refusal, as a script that ran would; denied or undetermined changes nothing.
     private func applyRecheck(_ app: MusicApp, allowed: Bool?, generation gen: Int) {
-        guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive), allowed == true else { return }
+        guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows), allowed == true else { return }
         noteGranted(app)
-        if isPillActive { fetch(app) }
-    }
-
-    private func clearState() {
-        follow.clear()
-        cards = [:]
-        covers.clear()
-        publish()
+        fetch(app)
     }
 
     /// The app's card follows its notification or the pill's read; a stop forgets it. True when the track changed.
@@ -249,8 +245,9 @@ final class MusicController: ObservableObject {
         AppState.shared.musicPlaying = playing
         syncTaskName()
 
-        // Reveal only on the change from nothing playing to something playing, not when playback moves between the apps
-        if playing && !wasPlaying {
+        // Reveal only on the change from nothing playing to something playing, not when playback moves between the apps, and only for the pill's users
+        // (option D: without the pill, music never makes the island peek)
+        if MusicViewRules.reveals(pillShown: isPillShown, wasPlaying: wasPlaying, playing: playing) {
             NotificationCenter.default.post(name: .musicReveal, object: nil)
         }
     }
@@ -269,18 +266,19 @@ final class MusicController: ObservableObject {
 
     // MARK: - The card on screen (option C)
 
-    /// The card is on screen (the island open on the overview with the music pill's card) or not. Coming on screen it reads the shown app once:
-    /// Spotify does not announce a seek made in its own window, and neither app announces shuffle, repeat or volume. Its clock runs from that read.
-    func cardShown(_ onScreen: Bool) {
+    /// A music card is on screen at this place (card C's on the overview with the music pill's card, or the Music view's) or not. The first place to come on
+    /// screen reads the shown app once: Spotify does not announce a seek made in its own window, and neither app announces shuffle, repeat or volume. Its clock runs from that read.
+    func cardShown(_ onScreen: Bool, place: MusicCardPlace = .overview) {
         let was = cardOnScreen
-        cardOnScreen = onScreen
-        if onScreen, !was, let app = follow.shown { readCard(app) }
+        cardPlaces = MusicViewRules.places(cardPlaces, place, onScreen: onScreen)
+        cardOnScreen = !cardPlaces.isEmpty
+        if cardOnScreen, !was, let app = follow.shown { readCard(app) }
     }
 
     /// One read of the app's position, shuffle, repeat, volume and cover address: only while the card is on screen, only for a running app whose Automation
     /// is already granted (the prompt comes only after a click), one at a time per app (a request during a read runs once after it). Then its cover.
     private func readCard(_ app: MusicApp) {
-        guard cardOnScreen, isPillActive, isRunning(app), UserDefaults.standard.bool(forKey: app.grantedKey) else { return }
+        guard cardOnScreen, isRunning(app), UserDefaults.standard.bool(forKey: app.grantedKey) else { return }
         guard !readsInFlight.contains(app) else { readsAgain.insert(app); return }
         readsInFlight.insert(app)
         let gen = generation
@@ -288,7 +286,7 @@ final class MusicController: ObservableObject {
             let result = await send(app, MusicCardScripts.detail(for: app), generation: gen)
             readsInFlight.remove(app)
             if readsAgain.remove(app) != nil { readCard(app) }
-            guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive),
+            guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows),
                   case .success(let values) = result,
                   let detail = MusicCardScripts.parseDetail(values, app: app), detail.playback != .stopped,
                   var card = cards[app] else { return }
@@ -323,7 +321,7 @@ final class MusicController: ObservableObject {
                 }
             }
             if coverLoading == key { coverLoading = nil }
-            guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: isPillActive), let found else { return }
+            guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows), let found else { return }
             covers.put(key, found)
             publish()
         }
@@ -390,7 +388,11 @@ final class MusicController: ObservableObject {
 
     /// Opens the shown app by its bundle ID (or, with nothing shown, the last one shown): activates it if it runs, else opens it (Spotify is never replaced by Music).
     func openMusic() {
-        let app = MusicFollow.openApp(shown: shownApp, lastShown: lastShown)
+        open(MusicFollow.openApp(shown: shownApp, lastShown: lastShown))
+    }
+
+    /// Opens this app on the user's click (Open Music, the cover, the Music view's Open Spotify and Open Apple Music): activates it if it runs, else opens it by its bundle ID.
+    func open(_ app: MusicApp) {
         if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == app.bundleId }) {
             running.activate(options: .activateIgnoringOtherApps)
         } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId) {
