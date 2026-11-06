@@ -207,6 +207,10 @@ enum MusicWiringTests {
         let help = "help: \"Shows what Apple Music or Spotify is playing. Nothing to enter.\""
         CT.checkTrue("Settings → Services → Music says Apple Music or Spotify", settings.contains(help))
         CT.checkTrue("and the Settings sample says the same", renderSettings.contains(help))
+        let switchWords = "switchLabel: \"Also show music as a pill\""
+        CT.checkTrue("option D: the Music card's switch is \"Also show music as a pill\", in the app and the sample", settings.contains(switchWords) && renderSettings.contains(switchWords))
+        CT.checkTrue("the Services page draws each card's own words; every other card keeps \"Show on the island\"", source("SettingsServicesPage.swift").contains("PillSwitchRow(pill: card.pill, label: card.switchLabel, dot: false, toggle: toggle)")
+                     && source("SettingsServicesPage.swift").contains("var switchLabel = \"Show on the island\""))
 
         CT.section("the Automation purpose line, in the project and the plist")
         CT.checkTrue("project.yml names Music or Spotify", yml.contains("send mail and control Music or Spotify."))

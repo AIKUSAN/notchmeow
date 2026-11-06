@@ -27,6 +27,8 @@ struct ServiceCardModel: Identifiable {
     var fields: [ServiceFieldModel]
     var help: String?
     var filter: ServiceFilterModel?
+    /// The switch's words: "Show on the island" for every service but Music, whose switch is "Also show music as a pill" (option D: the Music view needs no pill).
+    var switchLabel = "Show on the island"
 }
 
 struct ServicesSettingsPage: View {
@@ -45,7 +47,7 @@ struct ServicesSettingsPage: View {
 
     private func serviceCard(_ card: ServiceCardModel) -> some View {
         SettingsCard(card.name, summary: card.chip, dot: Color(hex: card.color)) {
-            PillSwitchRow(pill: card.pill, label: "Show on the island", dot: false, toggle: toggle)
+            PillSwitchRow(pill: card.pill, label: card.switchLabel, dot: false, toggle: toggle)
             ForEach(card.fields) { field in
                 KeyRow(field.placeholder, text: text(field.id), saved: saved(field.id), dirty: dirty(field.id), secure: field.secure)
             }
