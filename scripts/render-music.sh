@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Draws the music card's checkpoint rows (option C: MusicCardContent in MusicCardViews.swift) and the music pill (MusicPill) into a PNG, without launching NotchMeow or any music app (see scripts/render-music.swift).
+# Draws the music card's checkpoint rows (option C: MusicCardContent in MusicCardViews.swift), the music pill (MusicPill), the Music view's card and the note's looks (option D:
+# MusicViewCard.swift) into a PNG, without launching NotchMeow or any music app (see scripts/render-music.swift).
 #   bash scripts/render-music.sh --out music.png [--scale 2]
 # The views read the app's AppState and MusicController, so this compiles every file of the app except NotchBuddyApp.swift (the app's own @main): about seven minutes. It runs in a
 # home folder of its own through scripts/render-home-guard.sh, which kills it if it ever opens the real ~/.claude, ~/.gemini or ~/.codex. The cards are drawn from

@@ -9,7 +9,10 @@ import SwiftUI
 //   5. idle after Spotify: "Not playing", "Open Spotify";
 //   6. idle with nothing seen yet: Apple Music;
 //   7. Spotify's Automation refused;
-//   8. the pill (134 pt) while Spotify plays, not hovered (unchanged by option C).
+//   8. the pill (134 pt) while Spotify plays, not hovered (unchanged by option C);
+//   9 to 13. the Music view's card (option D, 620 × 140, MusicViewContent): row 1's track, row 2's track, idle after Spotify ("Last played in Spotify"),
+//      idle after a fresh launch (no line), Spotify's Automation refused; the cat's place dashed where the island puts it;
+//   14. the note in the top bar beside a folder tab: hidden (dashed place), plain, playing in Spotify, playing in Apple Music, selected while Spotify plays.
 // Rows 1 to 7 are MusicCardContent drawn from plain values in a 322 × 98 card, with the cat's slot dashed and the ↗ button's spot; row 8 comes through MusicController.receive.
 // Nothing is sent to Music or Spotify, and nothing is fetched.
 //   bash scripts/render-music.sh --out music.png [--scale 2]
@@ -59,6 +62,14 @@ struct RenderMusic {
         let pillTask = AppState.shared.tasks.first { $0.id == "integration_music" } ?? state.tasks[0]
         rows.append(draw(MusicPill(task: pillTask, cat: "shrimpy", state: state, swapping: .constant(false)) {}.frame(width: 134), scale: scale))
 
+        // 9 to 13. The Music view's card (option D), from plain values; 14. the note's looks.
+        rows.append(draw(musicView(lantern), scale: scale))
+        rows.append(draw(musicView(blueHour), scale: scale))
+        rows.append(draw(musicView(MusicCardModel(face: .idle(.spotify), idleLine: MusicViewRules.idleLine(lastShown: .spotify))), scale: scale))
+        rows.append(draw(musicView(MusicCardModel(face: .idle(.appleMusic), idleLine: MusicViewRules.idleLine(lastShown: nil))), scale: scale))
+        rows.append(draw(musicView(MusicCardModel(face: .denied(.spotify))), scale: scale))
+        rows.append(draw(noteLooks(), scale: scale))
+
         guard let picture = stack(rows, scale: scale),
               let png = picture.representation(using: .png, properties: [:]) else { exit(1) }
         do { try png.write(to: URL(fileURLWithPath: out)) } catch { FileHandle.standardError.write(Data("cannot write \(out)\n".utf8)); exit(1) }
@@ -85,6 +96,46 @@ struct RenderMusic {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(width: 322, height: 98)
+    }
+
+    /// The Music view's card as the island draws it: 620 × 140, the cat's 58 pt place dashed where the island puts it (x 68 of the island, centred on the card).
+    @MainActor static func musicView(_ model: MusicCardModel) -> some View {
+        ZStack(alignment: .topLeading) {
+            MusicViewContent(model: model, actions: MusicCardActions())
+            Circle()
+                .stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                .frame(width: 58, height: 58)
+                .padding(.leading, 29)
+                .padding(.top, 41)
+        }
+        .frame(width: 620, height: 140)
+    }
+
+    /// The note in the top bar, each beside a folder tab: hidden (both apps closed; its place dashed), plain (an app open), playing in Spotify, playing in Apple Music,
+    /// and selected while Spotify plays.
+    @MainActor static func noteLooks() -> some View {
+        let looks: [(look: MusicNoteLook, selected: Bool, accent: MusicApp)] = [
+            (.hidden, false, .appleMusic), (.plain, false, .appleMusic), (.playing(.spotify), false, .spotify),
+            (.playing(.appleMusic), false, .appleMusic), (.playing(.spotify), true, .spotify),
+        ]
+        return HStack(spacing: 28) {
+            ForEach(looks.indices, id: \.self) { i in
+                HStack(spacing: 5) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color(hex: "#8E939C"))
+                        .frame(width: 30, height: 22)
+                    ZStack {
+                        if looks[i].look == .hidden {
+                            Capsule()
+                                .stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                                .frame(width: 30, height: 22)
+                        }
+                        MusicNoteIcon(look: looks[i].look, selected: looks[i].selected, accent: looks[i].accent) {}
+                    }
+                }
+            }
+        }
     }
 
     /// A made-up cover: a green-to-blue gradient, 72 px.
