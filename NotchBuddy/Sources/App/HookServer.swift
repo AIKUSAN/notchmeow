@@ -248,7 +248,17 @@ final class HookServer: @unchecked Sendable {
 
         while true {
             let clientFD = Darwin.accept(fd, nil, nil)
-            guard clientFD >= 0 else { break }
+            guard clientFD >= 0 else {
+                // A failed accept never ends the listener (upstream #853): only a socket that is gone does (HookListen).
+                let code = errno
+                switch HookListen.afterFailedAccept(errno: code) {
+                case .retry: continue
+                case .pauseThenRetry: usleep(HookListen.pauseMicroseconds); continue
+                case .stop:
+                    NSLog("HookServer: the relay socket stopped accepting (errno \(code))")
+                    return
+                }
+            }
             // Reject connections from other users (same-UID check)
             var euid: uid_t = 0
             var egid: gid_t = 0

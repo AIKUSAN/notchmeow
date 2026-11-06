@@ -318,6 +318,7 @@
 		87DFAFA987225DC5176796FF /* FocusAwareApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32BF6FBED4A049A2D16656D /* FocusAwareApp.swift */; };
 		883ED24596068DD1F5AE2459 /* WardrobeAuto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31FC2647FE9464DDC31677D5 /* WardrobeAuto.swift */; };
 		886C74D1A2C6AF31BD9C8126 /* ReplyAccumulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3084F2D95AF7D40F4456BE37 /* ReplyAccumulator.swift */; };
+		88B00BC20E09275C53245B48 /* HookListen.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB94C322E68353185B6F0301 /* HookListen.swift */; };
 		891BDA5C833BA0A4DBC6EEF0 /* CatDevModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2289D0C39462D32914DA4EE7 /* CatDevModel.swift */; };
 		8981C2929B654AAAAF24D742 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E4F18AA940EFF7E047B9F7 /* AppState.swift */; };
 		89E1E31A2DFBE0363E5FE671 /* CatFur.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D4196D2D65D037DE9206E3 /* CatFur.swift */; };
@@ -553,6 +554,7 @@
 		F5C1F310992DBCCB585DC549 /* SidekickEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B821EF8C2BB3270C94CFA7 /* SidekickEngine.swift */; };
 		F61A9191B8EE1B53DD6944AC /* ShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B153978B80C7E1027F0BA9 /* ShelfView.swift */; };
 		F61BCA8083EA36C3664F390C /* ShelfFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2466F34F81331DD3D81021 /* ShelfFlow.swift */; };
+		F6677B712E5D6520C656929C /* HookListen.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB94C322E68353185B6F0301 /* HookListen.swift */; };
 		F7AF4BA19924BF379C314C16 /* CompanionFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B029648F21540DFBE66AF5D3 /* CompanionFiles.swift */; };
 		F7D0BEC1410C25A9EF550842 /* sounds in Resources */ = {isa = PBXBuildFile; fileRef = C066E2B991AA4F56B2724263 /* sounds */; };
 		F8039BDE3A5BBB2687EAA6EC /* CatDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77663C9D191B941CAF80F448 /* CatDisplay.swift */; };
@@ -812,6 +814,7 @@
 		D8212018F09EA1E96FBD63CD /* IslandStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandStateMachine.swift; sourceTree = "<group>"; };
 		D8396F2B55E4805A8D6E7DBE /* CatFrameMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatFrameMeter.swift; sourceTree = "<group>"; };
 		D8724EB08FA98B3D315BDC90 /* CompanionTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionTurn.swift; sourceTree = "<group>"; };
+		DB94C322E68353185B6F0301 /* HookListen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HookListen.swift; sourceTree = "<group>"; };
 		DC3F2B5CECB15B9B3E378FAD /* CompanionQuickRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionQuickRun.swift; sourceTree = "<group>"; };
 		DD1287BB2AD07CF228ED6976 /* HTTPErrors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPErrors.swift; sourceTree = "<group>"; };
 		DDC39EC4A8265E0D10E48A01 /* SettingsAIPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAIPage.swift; sourceTree = "<group>"; };
@@ -964,6 +967,7 @@
 				C581F7B1A9F14B281B60063E /* GreetingCanvasView.swift */,
 				493B2BB4CA7A30A158D59CE3 /* HelpText.swift */,
 				5858125570C90200E0329897 /* HookInstallNote.swift */,
+				DB94C322E68353185B6F0301 /* HookListen.swift */,
 				577E1DE8644570B39BFC2500 /* HookOrigin.swift */,
 				EA38DA1483DE2CFC9AD0D4F2 /* HookOwnership.swift */,
 				79D8DD79C3DD9BBC584B3CB2 /* HookServer.swift */,
@@ -1424,6 +1428,7 @@
 				BEFFADDAA376E11C609E32C2 /* HTTPStream.swift in Sources */,
 				3C704776D0B0534B89619AAE /* HelpText.swift in Sources */,
 				B4B4858596552F4642035D82 /* HookInstallNote.swift in Sources */,
+				F6677B712E5D6520C656929C /* HookListen.swift in Sources */,
 				C9B2C491F686E92A0C06358C /* HookOrigin.swift in Sources */,
 				DABAA676073A14B2EEB3E7C0 /* HookOwnership.swift in Sources */,
 				2C798C3837A63B9BB561A1A0 /* HookServer.swift in Sources */,
@@ -1708,6 +1713,7 @@
 				6D054F89004E7F13D8B3FB8F /* HTTPStream.swift in Sources */,
 				2DDA44C10DD4EBA95E163B46 /* HelpText.swift in Sources */,
 				980CF76BAF28ACFE909DE22A /* HookInstallNote.swift in Sources */,
+				88B00BC20E09275C53245B48 /* HookListen.swift in Sources */,
 				568730D009A96A5296227A85 /* HookOrigin.swift in Sources */,
 				A783CBE9729D5CBC6D4FBB97 /* HookOwnership.swift in Sources */,
 				D745B70C9D8801298B923FBE /* HookServer.swift in Sources */,

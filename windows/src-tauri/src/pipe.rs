@@ -81,6 +81,11 @@ pub fn start(app: AppHandle) {
         };
         loop {
             if server.connect().await.is_err() {
+                // A failed instance never connects again (upstream #853): listen on a fresh one, made before the
+                // old one is dropped, so a listening instance always exists.
+                if let Ok(fresh) = ServerOptions::new().create(&name) {
+                    server = fresh;
+                }
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }

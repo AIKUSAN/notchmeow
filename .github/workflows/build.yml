@@ -447,6 +447,12 @@ jobs:
       - name: Hook ownership (only NotchMeow's own nm-hook entries are touched)
         run: bash scripts/test-hook-ownership.sh
 
+      - name: Relay listener after a failed accept (HookListen)
+        run: bash scripts/test-hook-listen.sh
+
+      - name: "U3 wiring (source pins: relay listener, finished words, quiet finishes, Writing Tools, service totals)"
+        run: bash scripts/test-u3-wiring.sh
+
       - name: Settings rules (pages, tabs, old tags, widths, drafts, status words, Sidekick tab)
         run: bash scripts/test-settings-rules.sh
 
