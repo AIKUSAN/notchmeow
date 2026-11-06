@@ -15,6 +15,7 @@ import SwiftUI
 //   14. the note in the top bar beside a folder tab: hidden (dashed place), plain, playing in Spotify, playing in Apple Music, selected while Spotify plays.
 // Rows 1 to 7 are MusicCardContent drawn from plain values in a 322 × 98 card, with the cat's slot dashed and the ↗ button's spot; row 8 comes through MusicController.receive.
 // Nothing is sent to Music or Spotify, and nothing is fetched.
+// Row 8's animated pill cat and the clock-driven digits and bar fills of rows with a running clock vary from run to run.
 //   bash scripts/render-music.sh --out music.png [--scale 2]
 // Run it through the .sh: it compiles the whole app but NotchBuddyApp.swift.
 

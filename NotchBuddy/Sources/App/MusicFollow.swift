@@ -144,8 +144,6 @@ struct MusicFollow: Equatable, Sendable {
 
     mutating func remove(_ app: MusicApp) { entries[app] = nil }
 
-    mutating func clear() { entries = [:] }
-
     /// Playing beats paused; between two playing (or two paused) apps, the newest order.
     var shown: MusicApp? {
         Self.newest(entries.filter { $0.value.playback == .playing })

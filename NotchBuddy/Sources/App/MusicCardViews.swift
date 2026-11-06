@@ -283,6 +283,7 @@ struct MusicProgressRow: View {
         HStack(spacing: 6) {
             Text(MusicCardRules.time(shown))
                 .frame(minWidth: 26, alignment: .trailing)
+                .accessibilityHidden(true)   // the slider's value says "1:17 of 3:24": VoiceOver reads the time once
             MusicSlider(fraction: dragFraction ?? MusicCardRules.fraction(position: position, duration: duration), accent: accent, enabled: canSeek,
                         onChange: { dragFraction = $0 },
                         onCommit: { fraction in
@@ -307,6 +308,7 @@ struct MusicProgressRow: View {
                 }
             Text(MusicCardRules.remaining(position: shown, duration: duration))
                 .frame(minWidth: 28, alignment: .leading)
+                .accessibilityHidden(true)   // read once, in the slider's value
         }
         .font(.system(size: fontSize).monospacedDigit())
         .foregroundColor(Color(hex: "#8E939C"))

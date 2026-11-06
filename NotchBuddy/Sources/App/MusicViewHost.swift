@@ -5,6 +5,11 @@ import SwiftUI
 // IslandViewContent), both fed from MusicController and AppState. What they draw takes plain values (MusicViewCard.swift).
 
 extension MusicController {
+    /// The note's look now: the running apps, the shown app and whether a track plays (MusicViewRules.noteLook). The island's three callers use it.
+    func noteLook(playing: Bool) -> MusicNoteLook {
+        MusicViewRules.noteLook(running: runningApps, shown: shownApp, playing: playing)
+    }
+
     /// What a music card shows: card C's card on the overview (MusicCardView) and the Music view share it.
     func cardModel(playing: Bool, onScreen: Bool) -> MusicCardModel {
         let face = MusicCardRules.face(denied: deniedApp, shown: shownApp, lastShown: lastShown)
@@ -44,9 +49,9 @@ struct MusicNoteButton: View {
     @ObservedObject private var music = MusicController.shared
 
     var body: some View {
-        MusicNoteIcon(look: MusicViewRules.noteLook(running: music.runningApps, shown: music.shownApp, playing: state.musicPlaying),
+        MusicNoteIcon(look: music.noteLook(playing: state.musicPlaying),
                       selected: state.view == .music,
-                      accent: MusicViewRules.accentApp(shown: music.shownApp, lastShown: music.lastShown)) {
+                      accent: MusicFollow.openApp(shown: music.shownApp, lastShown: music.lastShown)) {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { state.view = .music }
         }
     }
@@ -63,7 +68,7 @@ struct MusicViewHost: View {
 
     var body: some View {
         let onScreen = state.mode == .expanded
-        let look = MusicViewRules.noteLook(running: music.runningApps, shown: music.shownApp, playing: state.musicPlaying)
+        let look = music.noteLook(playing: state.musicPlaying)
         MusicViewContent(model: music.cardModel(playing: state.musicPlaying, onScreen: onScreen), actions: music.cardActions)
             .accessibilityIdentifier(Self.marker)
             .onAppear {

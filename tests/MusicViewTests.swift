@@ -15,11 +15,6 @@ enum MusicViewTests {
         CT.check("a play announced before its launch was seen still shows the note", MusicViewRules.noteLook(running: [], shown: .spotify, playing: true), .playing(.spotify))
         CT.check("playing with nothing shown reads as the running set says", [MusicViewRules.noteLook(running: [], shown: nil, playing: true), MusicViewRules.noteLook(running: [.spotify], shown: nil, playing: true)], [.hidden, .plain])
 
-        CT.section("the colour of the selected note and of the view")
-        CT.check("the shown app", MusicViewRules.accentApp(shown: .spotify, lastShown: .appleMusic), .spotify)
-        CT.check("else the last one shown", MusicViewRules.accentApp(shown: nil, lastShown: .spotify), .spotify)
-        CT.check("else Apple Music", MusicViewRules.accentApp(shown: nil, lastShown: nil), .appleMusic)
-
         CT.section("the Music view goes back to the overview only when the note goes")
         CT.check("on the view, both apps quit", MusicViewRules.leavesMusicView(onMusicView: true, look: .hidden), true)
         CT.check("on the view, one app still open", MusicViewRules.leavesMusicView(onMusicView: true, look: .plain), false)
@@ -46,11 +41,9 @@ enum MusicViewTests {
         CT.check("stopping: no peek", MusicViewRules.reveals(pillShown: true, wasPlaying: true, playing: false), false)
 
         CT.section("reopening after a fold: the Music view comes back while an app still runs (owner's ruling, 2026-11-06)")
-        CT.check("folded on the view, a note shows", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .plain), true)
-        CT.check("folded on the view, Spotify playing", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .playing(.spotify)), true)
-        CT.check("both apps quit: it opens on the default view", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .hidden), false)
-        CT.check("not folded on the view: nothing changes", MusicViewRules.reopensOnMusicView(foldedOnMusicView: false, look: .plain), false)
-        CT.check("folded on the view with no sessions (the empty view), a note shows: the Music view comes back too", MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: .plain), true)
+        CT.check("a note shows: the Music view comes back", MusicViewRules.reopensOnMusicView(look: .plain), true)
+        CT.check("Spotify playing: the Music view comes back", MusicViewRules.reopensOnMusicView(look: .playing(.spotify)), true)
+        CT.check("both apps quit: it opens on the default view", MusicViewRules.reopensOnMusicView(look: .hidden), false)
 
         CT.finish()
     }

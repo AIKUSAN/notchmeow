@@ -141,9 +141,9 @@ struct MusicCardState: Equatable, Sendable {
 enum MusicCardRules {
     /// The longest time the card writes (99:59:59). A number from another app beyond it is unknown.
     static let longest: Double = 359_999
-    /// One step of the volume's VoiceOver adjustment (its Slider step), in percent.
+    /// One step of the volume's VoiceOver adjustment, in percent (MusicCardRules.adjusted; no Slider step).
     static let volumeStep = 10
-    /// One step of the time bar's VoiceOver adjustment, in seconds.
+    /// One step of the time bar's VoiceOver adjustment, in seconds (MusicCardRules.adjusted; no Slider step).
     static let seekStep = 5.0
     /// A volume drag sends at most one change in this time; the release always sends. No clock: the next drag step carries the latest value.
     static let volumeSendGap: TimeInterval = 0.12
@@ -153,6 +153,12 @@ enum MusicCardRules {
 
     /// Whether the read-back of click number `command` reads: only the newest click's does, so a second click does not show the first one's state in between.
     static func readsBack(command: Int, latest: Int) -> Bool { command == latest }
+
+    /// Whether a read keeps shuffle and repeat as the clicks set them: a click still waiting for its read-back, or a click since the read began (its
+    /// answer may be the value from before the click, even after the read-back cleared the wait). Otherwise the read's own values stand.
+    static func keepsToggles(pending: Bool, clicksAtStart: Int, clicksNow: Int) -> Bool {
+        pending || clicksAtStart != clicksNow
+    }
 
     /// The card's three faces: a refusal, the shown track, or idle with the app it would open.
     enum Face: Equatable, Sendable {
@@ -210,7 +216,7 @@ enum MusicCardRules {
 
     /// The time bar's VoiceOver value: "1:17 of 3:24", or the position alone while the duration is unknown (the bar cannot seek then either).
     static func positionValue(position: Double, duration: Double?) -> String {
-        guard seekTarget(fraction: 0, duration: duration) != nil, let duration = cleanDuration(duration) else { return time(position) }
+        guard let duration = cleanDuration(duration), duration >= 1 else { return time(position) }
         return "\(time(min(max(0, position), duration))) of \(time(duration))"
     }
 
@@ -245,7 +251,6 @@ enum MusicCardRules {
         let moved = requested > current ? current + step : current - step
         return min(max(moved, range.lowerBound), range.upperBound)
     }
-
 
     static func volumeSymbol(_ volume: Int) -> String {
         switch volume {
@@ -419,11 +424,6 @@ struct MusicLRU<Value> {
         values[key] = value
         touch(key)
         while keys.count > capacity { values[keys.removeFirst()] = nil }
-    }
-
-    mutating func clear() {
-        keys = []
-        values = [:]
     }
 
     private mutating func touch(_ key: String) {

@@ -46,9 +46,9 @@ final class MusicController: ObservableObject {
     // the reads in flight and the last volume sent.
     private var cards: [MusicApp: MusicCardState] = [:]
     private var covers = MusicLRU<MusicCover>(capacity: MusicArtworkRule.cacheSize)
-    private var cardOnScreen = false
     /// The places a music card is on screen (MusicViewRules.places): card C's on the overview, the Music view's.
     private var cardPlaces: Set<MusicCardPlace> = []
+    private var cardOnScreen: Bool { !cardPlaces.isEmpty }
     private var readsInFlight: Set<MusicApp> = []
     private var readsAgain: Set<MusicApp> = []
     private var coverLoading: String?
@@ -234,7 +234,7 @@ final class MusicController: ObservableObject {
         shownApp   = follow.shown
         if let shown = follow.shown { lastShown = shown }
         deniedApp  = MusicFollow.deniedToShow(denied: denied, shown: follow.shown, lastDenied: lastDenied)
-        AppState.shared.musicAutomationDenied = deniedApp != nil
+        if AppState.shared.musicAutomationDenied != (deniedApp != nil) { AppState.shared.musicAutomationDenied = deniedApp != nil }
 
         let card = follow.shown.flatMap { cards[$0] }
         clock      = card?.clock
@@ -245,7 +245,7 @@ final class MusicController: ObservableObject {
 
         let wasPlaying = AppState.shared.musicPlaying
         let playing = follow.isPlaying
-        AppState.shared.musicPlaying = playing
+        if AppState.shared.musicPlaying != playing { AppState.shared.musicPlaying = playing }
         syncTaskName()
 
         // Reveal only on the change from nothing playing to something playing, not when playback moves between the apps, and only for the pill's users
@@ -274,7 +274,6 @@ final class MusicController: ObservableObject {
     func cardShown(_ onScreen: Bool, place: MusicCardPlace = .overview) {
         let was = cardOnScreen
         cardPlaces = MusicViewRules.places(cardPlaces, place, onScreen: onScreen)
-        cardOnScreen = !cardPlaces.isEmpty
         if cardOnScreen, !was, let app = follow.shown { readCard(app) }
     }
 
@@ -285,15 +284,20 @@ final class MusicController: ObservableObject {
         guard !readsInFlight.contains(app) else { readsAgain.insert(app); return }
         readsInFlight.insert(app)
         let gen = generation
+        // A read answers for the track it started on: a read from the previous track must not write its numbers onto the new one.
+        let keyAtStart = cards[app]?.trackKey
+        let clicksAtStart = toggleClicks[app] ?? 0
         Task {
             let result = await send(app, MusicCardScripts.detail(for: app), generation: gen)
             readsInFlight.remove(app)
             if readsAgain.remove(app) != nil { readCard(app) }
+            guard cards[app]?.trackKey == keyAtStart else { return }
             guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows),
                   case .success(let values) = result,
                   let detail = MusicCardScripts.parseDetail(values, app: app), detail.playback != .stopped,
                   var card = cards[app] else { return }
-            card.apply(detail, now: Date(), keepToggles: togglesPending.contains(app))
+            let keep = MusicCardRules.keepsToggles(pending: togglesPending.contains(app), clicksAtStart: clicksAtStart, clicksNow: toggleClicks[app] ?? 0)
+            card.apply(detail, now: Date(), keepToggles: keep)
             cards[app] = card
             publish()
             loadCover(app)
@@ -309,7 +313,7 @@ final class MusicController: ObservableObject {
     /// own script gave) or Apple Music's own artwork bytes (no network). A cover that could not be had is tried again the next time the card comes on screen.
     private func loadCover(_ app: MusicApp) {
         guard cardOnScreen, follow.shown == app, let key = coverKey(), coverLoading != key else { return }
-        if let hit = covers.get(key) { cover = hit; return }
+        if covers.get(key) != nil { return }   // publish() has set `cover` from the same cache
         coverLoading = key
         let gen = generation
         let address = cards[app]?.artworkURL
@@ -325,6 +329,8 @@ final class MusicController: ObservableObject {
             }
             if coverLoading == key { coverLoading = nil }
             guard MusicFollow.acceptsResult(resultGeneration: gen, currentGeneration: generation, pillOn: follows), let found else { return }
+            // Apple Music's bytes come from the app's current track: a cover that landed after the track changed is not kept under the old key.
+            guard coverKey() == key else { return }
             covers.put(key, found)
             publish()
         }
@@ -380,9 +386,12 @@ final class MusicController: ObservableObject {
         cardCommand(.volume(v), to: app)
     }
 
+    /// A seek or volume set: when the app refused it (or it failed), the card reads the app's real state again. A denial changes nothing here (readCard reads only a granted app).
     private func cardCommand(_ command: MusicCardCommand, to app: MusicApp) {
         let gen = generation
-        Task { await send(app, MusicCardScripts.script(command, for: app), generation: gen) }
+        Task {
+            if case .error = await send(app, MusicCardScripts.script(command, for: app), generation: gen) { readCard(app) }
+        }
     }
 
     /// Shuffle and repeat are read back after they are sent: an app that ignored the change shows its real state again. Both apps answer a read taken

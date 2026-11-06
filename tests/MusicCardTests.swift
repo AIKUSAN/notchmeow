@@ -75,6 +75,10 @@ enum MusicCardTests {
         CT.check("and an app that ignored the click shows its real state again", [tg.shuffle == false, tg.repeatMode == .off], [true, true])
         CT.checkTrue("the read-back waits for the app, not for nothing", MusicCardRules.readBackDelay >= 0.3 && MusicCardRules.readBackDelay <= 1)
         CT.check("only the newest click's read-back reads", [MusicCardRules.readsBack(command: 3, latest: 3), MusicCardRules.readsBack(command: 2, latest: 3)], [true, false])
+        CT.section("a read that began before the newest click does not overwrite the click (T7fix: keepsToggles)")
+        CT.check("a click still waiting for its read-back keeps the toggles", MusicCardRules.keepsToggles(pending: true, clicksAtStart: 2, clicksNow: 2), true)
+        CT.check("a click since the read began keeps the toggles, even after the read-back cleared", MusicCardRules.keepsToggles(pending: false, clicksAtStart: 2, clicksNow: 3), true)
+        CT.check("neither: the read's own shuffle and repeat stand", MusicCardRules.keepsToggles(pending: false, clicksAtStart: 2, clicksNow: 2), false)
 
         CT.section("numbers from another app are cleaned")
         CT.check("durations", [223, 0, -3, Double.infinity, Double.nan, 1e12, nil].map(MusicCardRules.cleanDuration), [223, nil, nil, nil, nil, nil, nil])
@@ -201,8 +205,6 @@ enum MusicCardTests {
         CT.check("the least recently used goes", [lru.get("b"), lru.get("a"), lru.get("c")], [nil, 1, 3])
         lru.put("a", 9)
         CT.check("a put replaces and refreshes", [lru.keys, [String(lru.get("a") ?? 0)]], [["c", "a"], ["9"]])
-        lru.clear()
-        CT.check("clear", lru.keys, [])
         CT.check("the limits", [MusicArtworkRule.maxBytes, MusicArtworkRule.maxLocalBytes, MusicArtworkRule.cacheSize, MusicArtworkRule.thumbnailPixels, MusicArtworkRule.maxAddressLength],
                  [2_097_152, 16_777_216, 12, 108, 512])
         CT.check("the timeout", MusicArtworkRule.timeout, 10)

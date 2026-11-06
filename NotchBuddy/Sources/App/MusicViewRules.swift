@@ -21,11 +21,6 @@ enum MusicViewRules {
         return running.isEmpty ? .hidden : .plain
     }
 
-    /// The colour of the selected note and of the view's idle face: the shown app's, else the last one shown, else Apple Music's (as Open picks it).
-    static func accentApp(shown: MusicApp?, lastShown: MusicApp?) -> MusicApp {
-        MusicFollow.openApp(shown: shown, lastShown: lastShown)
-    }
-
     /// The Music view goes back to the overview when the note goes (both apps quit while it is open), as the house would take it.
     static func leavesMusicView(onMusicView: Bool, look: MusicNoteLook) -> Bool {
         onMusicView && look == .hidden
@@ -50,9 +45,9 @@ enum MusicViewRules {
 
     /// Reopening after a fold goes back to the Music view while Spotify or Apple Music still runs (owner's ruling, 2026-11-06), whatever
     /// the user has in sessions (the empty view too). With both apps quit the island opens on the default view. A pending approval is not
-    /// decided here: `defaultView()` returns it first, before this rule is asked.
-    static func reopensOnMusicView(foldedOnMusicView: Bool, look: MusicNoteLook) -> Bool {
-        foldedOnMusicView && look != .hidden
+    /// decided here: `defaultView()` returns it first, before this rule is asked, and the caller asks only after a fold on the Music view.
+    static func reopensOnMusicView(look: MusicNoteLook) -> Bool {
+        look != .hidden
     }
 }
 #endif

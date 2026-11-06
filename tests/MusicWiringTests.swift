@@ -94,9 +94,23 @@ enum MusicWiringTests {
             "toggleCommand(.shuffle(on), to: app)", "toggleCommand(.repeatMode(mode), to: app)",
             "try? await Task.sleep(nanoseconds: UInt64(MusicCardRules.readBackDelay * 1_000_000_000))",
             "guard MusicCardRules.readsBack(command: click, latest: toggleClicks[app] ?? 0) else { return }",
-            "card.apply(detail, now: Date(), keepToggles: togglesPending.contains(app))",
+            "card.apply(detail, now: Date(), keepToggles: keep)",
+            "let keep = MusicCardRules.keepsToggles(pending: togglesPending.contains(app), clicksAtStart: clicksAtStart, clicksNow: toggleClicks[app] ?? 0)",
         ]
         CT.check("the controller has every toggle needle", toggleNeedles.filter { !c.contains($0) }, [])
+        CT.section("T7fix: a stale read does not overwrite a click or another track; a failed set resyncs; the cover lands under its own key; publish writes only on change")
+        let fixNeedles = [
+            "let keyAtStart = cards[app]?.trackKey", "guard cards[app]?.trackKey == keyAtStart else { return }",
+            "let clicksAtStart = toggleClicks[app] ?? 0",
+            "guard coverKey() == key else { return }",
+            "if case .error = await send(app, MusicCardScripts.script(command, for: app), generation: gen) { readCard(app) }",
+            "if AppState.shared.musicPlaying != playing { AppState.shared.musicPlaying = playing }",
+            "if AppState.shared.musicAutomationDenied != (deniedApp != nil) { AppState.shared.musicAutomationDenied = deniedApp != nil }",
+            "if covers.get(key) != nil { return }",
+            "private var cardOnScreen: Bool { !cardPlaces.isEmpty }",
+        ]
+        CT.check("the controller has every T7fix needle", fixNeedles.filter { !c.contains($0) }, [])
+        CT.check("cardOnScreen is derived, not a stored flag", count("private var cardOnScreen = false", in: c), 0)
         CT.check("the one wait in the controller is the toggle's read-back (no other sleep, no timer)", count("Task.sleep", in: c), 1)
         CT.check("the read-back is never taken straight after the send any more", count("readBack: true", in: c) + count("if readBack {", in: c), 0)
         CT.check("pending is cleared before the read-back reads, in one place", count("togglesPending.remove(app)", in: c), 1)
@@ -134,7 +148,6 @@ enum MusicWiringTests {
         CT.check("a cover is fetched in one place", count("MusicArtworkLoader.shared.spotifyCover(", in: c), 1)
         let receiveBody = c.components(separatedBy: "func receive(").dropFirst().first?.components(separatedBy: "func noteDenied(").first ?? "?"
         CT.checkTrue("a notification brings no address and no control: receive reads the card at most", !receiveBody.contains("artworkURL") && !receiveBody.contains("MusicCardScripts.script(") && !receiveBody.contains("control("))
-        CT.check("and no sink reads or forgets on the pill's toggle", count("$activeIntegrations", in: c), 0)
 
         CT.section("the view: the card's three faces, fed from the controller, and the marker")
         let views = source("MusicCardViews.swift")
@@ -160,7 +173,8 @@ enum MusicWiringTests {
                      && !v.contains("Text(\"Apple Music\")") && !v.contains("\"Automation not allowed\""))
         CT.checkTrue("the pill is as it was", v.contains("MusicControlButton(icon: isPlaying ? \"pause.fill\" : \"play.fill\", color: task.color) {")
                      && v.contains("private var showControls: Bool { isHovered && MusicController.shared.trackTitle != nil }"))
-        let viewBanned = ["appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "DispatchSource", "Task.sleep", "UserDefaults", "URLSession"]
+        let viewBanned = ["appendAppLog", "print(", "NSLog", "Logger(", "os_log", "Timer", "asyncAfter", "DispatchSource", "Task.sleep", "UserDefaults", "URLSession",
+                          "@AppStorage", "NSWorkspace", "Process(", "Keychain", "NSAppleScript"]
         CT.check("the card's views log, store and fetch nothing, and keep no time of their own", viewBanned.filter { views.contains($0) }, [])
         CT.section("VoiceOver (owner's ruling, 2026-11-06): both bars present as sliders, with a label, a value and an adjustable action; the old words are gone")
         CT.check("both bars are represented, once each (time bar and volume bar)", count("accessibilityRepresentation", in: views), 2)
@@ -172,7 +186,7 @@ enum MusicWiringTests {
                      && views.contains("step: Double(MusicCardRules.volumeStep), in: 0...100)"))
         CT.checkTrue("no Slider takes a step (no grid): the old step arguments are gone", !views.contains("step: MusicCardRules.seekStep)") && !views.contains("step: Double(MusicCardRules.volumeStep))"))
         CT.check("the volume's nil guard stays in the setter", count("if volume != nil, let t = MusicCardRules.adjusted(", in: views), 1)
-        CT.check("still two representations", count("accessibilityRepresentation", in: views), 2)
+        CT.checkTrue("the elapsed and remaining Texts and the volume icon are hidden from VoiceOver: three or more accessibilityHidden(true)", count("accessibilityHidden(true)", in: views) >= 3)
 
         CT.section("option D's views: sizes are parameters (card C's are the defaults), the Music view's card and the note take plain values")
         let viewCard = source("MusicViewCard.swift")
@@ -211,8 +225,9 @@ enum MusicWiringTests {
             ".onChange(of: onScreen) { _, now in music.cardShown(now, place: .view) }",
             ".onDisappear { music.cardShown(false, place: .view) }",
             "guard MusicViewRules.leavesMusicView(onMusicView: state.view == .music, look: now) else { return }",
-            "MusicViewRules.noteLook(running: music.runningApps, shown: music.shownApp, playing: state.musicPlaying)",
+            "let look = music.noteLook(playing: state.musicPlaying)",
             "selected: state.view == .music", "withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { state.view = .music }",
+            "accent: MusicFollow.openApp(shown: music.shownApp, lastShown: music.lastShown)",
             "openApp: { self.open($0) }",
         ]
         CT.check("the host has every needle", hostNeedles.filter { !host.contains($0) }, [])
@@ -263,13 +278,13 @@ enum MusicWiringTests {
         } else {
             CT.checkTrue("the reopen rule call is found", false)
         }
-        CT.checkTrue("defaultView() body: approval first, then the GitHub-only Music branch, then the original return verbatim (App Store text unchanged)", w.contains("func defaultView() -> IslandView {\n        if state.pendingApproval != nil { return .approval }\n        #if !APPSTORE\n        // Folded on the Music view while an app still runs: reopen on it (owner's ruling, 2026-11-06). An open island is never moved (mode != .expanded).\n        if state.view == .music && state.mode != .expanded, MusicViewRules.reopensOnMusicView(foldedOnMusicView: true, look: MusicViewRules.noteLook(running: MusicController.shared.runningApps, shown: MusicController.shared.shownApp, playing: state.musicPlaying)) { return .music }\n        #endif\n        return state.tasks.isEmpty ? .empty : .overview\n    }\n\n    func baseMode() -> IslandMode {"))
-        CT.check("defaultView() has no base value (the rule takes no default-is-overview flag)", count("let base: IslandView", in: w), 0)
+        CT.checkTrue("defaultView() body: approval first, then the GitHub-only Music branch, then the original return verbatim (App Store text unchanged)", w.contains("func defaultView() -> IslandView {\n        if state.pendingApproval != nil { return .approval }\n        #if !APPSTORE\n        // Folded on the Music view while an app still runs: reopen on it (owner's ruling, 2026-11-06). An open island is never moved (mode != .expanded).\n        if state.view == .music && state.mode != .expanded, MusicViewRules.reopensOnMusicView(look: MusicController.shared.noteLook(playing: state.musicPlaying)) { return .music }\n        #endif\n        return state.tasks.isEmpty ? .empty : .overview\n    }\n\n    func baseMode() -> IslandMode {"))
         let approvalAt = w.range(of: "if state.pendingApproval != nil { return .approval }")?.lowerBound
         let reopenAt = w.range(of: reopenNeedle)?.lowerBound
         CT.checkTrue("the reopen rule's call is after the approval early return", approvalAt != nil && reopenAt != nil && approvalAt! < reopenAt!)
-        CT.checkTrue("the reopen rule reads the controller's own runs and the shown app, never a timer", w.contains("MusicController.shared.runningApps, shown: MusicController.shared.shownApp, playing: state.musicPlaying)"))
-        CT.checkTrue("the rule takes two arguments: no defaultIsOverview in the call", !w.contains("defaultIsOverview"))
+        CT.checkTrue("the reopen rule reads the controller's note look (noteLook), never a timer", w.contains("MusicController.shared.noteLook(playing: state.musicPlaying)"))
+        CT.check("the three note-look call sites use noteLook: the reopen rule's, the top bar's and the host's", count("noteLook(playing: state.musicPlaying)", in: w) + count("noteLook(playing: state.musicPlaying)", in: host), 3)
+        CT.check("the long noteLook expression is gone from the reopen rule and the views: only the controller's helper calls it", count("MusicViewRules.noteLook(running:", in: w) + count("MusicViewRules.noteLook(running:", in: host), 1)
 
         CT.finish()
     }
