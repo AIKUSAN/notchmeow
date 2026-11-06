@@ -284,6 +284,27 @@ fn repo_stars(repos: &[Value]) -> i64 {
     repos.iter().filter_map(|r| r.get("stargazers_count").and_then(Value::as_i64)).sum()
 }
 
+#[derive(Debug, PartialEq)]
+enum GithubPageStep {
+    /// A full page: keep walking, with the stars so far.
+    Next(i64),
+    /// A short page: the walk is complete, with the total stars.
+    Done(i64),
+    /// The page did not arrive: there is no total to show.
+    Failed,
+}
+
+/// One page of the walk: `None` is a failed page (send error, non-success status or bad JSON).
+fn github_page_step(stars_so_far: i64, page: Option<&[Value]>) -> GithubPageStep {
+    let Some(list) = page else { return GithubPageStep::Failed };
+    let stars = stars_so_far + repo_stars(list);
+    if list.len() < GITHUB_PAGE_SIZE {
+        GithubPageStep::Done(stars)
+    } else {
+        GithubPageStep::Next(stars)
+    }
+}
+
 async fn poll_github(app: AppHandle) {
     let Some(token) = secrets::get("github-token") else { return };
     let http = client();
@@ -313,7 +334,7 @@ async fn poll_github(app: AppHandle) {
         .and_then(Value::as_i64)
         .unwrap_or(0);
 
-    // A page of 100 at a time, one after the other, at most GITHUB_MAX_PAGES. A failed page ends the count where it is (page 1 failing gives 0, as before).
+    // A page of 100 at a time, one after the other, at most GITHUB_MAX_PAGES. A failed page returns without emitting, so the last good count stays (never a partial total); only a completed walk emits.
     let total_repos = public + private;
     let mut stars: i64 = 0;
     for page in 1..=github_pages(total_repos) {
@@ -325,14 +346,17 @@ async fn poll_github(app: AppHandle) {
             .header("User-Agent", "NotchMeow")
             .send()
             .await;
-        let Ok(r) = response else { break };
-        if !r.status().is_success() {
-            break;
-        }
-        let Ok(list) = r.json::<Vec<Value>>().await else { break };
-        stars += repo_stars(&list);
-        if list.len() < GITHUB_PAGE_SIZE {
-            break;
+        let list: Option<Vec<Value>> = match response {
+            Ok(r) if r.status().is_success() => r.json::<Vec<Value>>().await.ok(),
+            _ => None,
+        };
+        match github_page_step(stars, list.as_deref()) {
+            GithubPageStep::Next(so_far) => stars = so_far,
+            GithubPageStep::Done(total) => {
+                stars = total;
+                break;
+            }
+            GithubPageStep::Failed => return,
         }
     }
 
@@ -819,5 +843,33 @@ mod tests {
             json!({ "stargazers_count": 0 }),
         ];
         assert_eq!(repo_stars(&repos), 52);
+    }
+
+    fn full_page() -> Vec<Value> {
+        (0..GITHUB_PAGE_SIZE).map(|_| json!({ "stargazers_count": 1 })).collect()
+    }
+
+    #[test]
+    fn github_page_failing_after_a_full_page_gives_no_total() {
+        let page1 = full_page();
+        assert_eq!(github_page_step(0, Some(&page1)), GithubPageStep::Next(100));
+        assert_eq!(github_page_step(100, None), GithubPageStep::Failed);
+    }
+
+    #[test]
+    fn github_page_failing_first_gives_no_total() {
+        assert_eq!(github_page_step(0, None), GithubPageStep::Failed);
+    }
+
+    #[test]
+    fn github_page_short_after_a_full_page_sums_both() {
+        let short = vec![json!({ "stargazers_count": 7 }), json!({ "stargazers_count": 3 })];
+        assert_eq!(github_page_step(100, Some(&short)), GithubPageStep::Done(110));
+    }
+
+    #[test]
+    fn github_page_single_short_page_is_done() {
+        let short = vec![json!({ "stargazers_count": 5 })];
+        assert_eq!(github_page_step(0, Some(&short)), GithubPageStep::Done(5));
     }
 }

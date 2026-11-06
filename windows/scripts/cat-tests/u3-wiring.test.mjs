@@ -28,6 +28,12 @@ test("the finished card asks the rule on both apps, and the Mac's rule says the 
   assert.ok(swift.includes('agent.lowercased() != pillName?.lowercased() else { return "finished" }'));
 });
 
+test("Windows GitHub: a failed page returns without a total, and the loop asks the pure step", () => {
+  const rust = read("src-tauri/src/integrations.rs");
+  assert.ok(rust.includes("match github_page_step(stars, list.as_deref()) {"));
+  assert.ok(rust.includes("GithubPageStep::Failed => return,"));
+});
+
 test("GitHub's page size and cap are the Mac's on Windows and Linux (ServiceTotals)", () => {
   const swift = repo("NotchBuddy/Sources/App/ServiceTotals.swift");
   const rust = read("src-tauri/src/integrations.rs");

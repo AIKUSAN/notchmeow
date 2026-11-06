@@ -14,6 +14,8 @@ hasnt "a failed accept no longer ends the Mac listener"      $A/HookServer.swift
 has   "the accept loop asks the rule"                        $A/HookServer.swift "switch HookListen.afterFailedAccept(errno: code) {"
 has   "a lasting failure pauses on the listener's own thread" $A/HookServer.swift "case .pauseThenRetry: usleep(HookListen.pauseMicroseconds); continue"
 has   "a failed pipe instance is replaced by a fresh one"    windows/src-tauri/src/pipe.rs "if let Ok(fresh) = ServerOptions::new().create(&name) {"
+has   "the first failed accept of a streak is logged"       $A/HookServer.swift 'NSLog("HookServer: accept failed, retrying (errno \(code))")'
+has   "a successful accept starts a new streak"             $A/HookServer.swift "            streak.reset()"
 
 # F6: the finished card names the agent once.
 hasnt "no hard-coded finished label on the Mac"   $A/IslandViewContent.swift 'label: "Claude Code finished"'

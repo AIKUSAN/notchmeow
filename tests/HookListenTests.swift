@@ -17,6 +17,12 @@ enum HookListenTests {
         CT.check("a socket not listening stops", after(EINVAL), .stop)
         CT.check("not a socket stops", after(ENOTSOCK), .stop)
         CT.check("the pause is 100 ms", HookListen.pauseMicroseconds, 100_000)
+        CT.section("the first failed accept of a streak is logged once; a successful accept starts a new streak")
+        var streak = HookListen.FailureStreak()
+        CT.check("the first failure of a streak logs", streak.shouldLog(), true)
+        CT.check("a second failure in the same streak does not", streak.shouldLog(), false)
+        streak.reset()
+        CT.check("after a successful accept the next failure logs again", streak.shouldLog(), true)
         CT.finish()
     }
 }

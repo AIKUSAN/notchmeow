@@ -246,11 +246,16 @@ final class HookServer: @unchecked Sendable {
         chmod(path, 0o600)
         guard Darwin.listen(fd, 32) == 0 else { close(fd); return }
 
+        var streak = HookListen.FailureStreak()
         while true {
             let clientFD = Darwin.accept(fd, nil, nil)
             guard clientFD >= 0 else {
                 // A failed accept never ends the listener (upstream #853): only a socket that is gone does (HookListen).
                 let code = errno
+                // The first pause of a streak is logged (errno only); a retry at once stays silent and keeps the streak.
+                if HookListen.afterFailedAccept(errno: code) == .pauseThenRetry, streak.shouldLog() {
+                    NSLog("HookServer: accept failed, retrying (errno \(code))")
+                }
                 switch HookListen.afterFailedAccept(errno: code) {
                 case .retry: continue
                 case .pauseThenRetry: usleep(HookListen.pauseMicroseconds); continue
@@ -259,6 +264,7 @@ final class HookServer: @unchecked Sendable {
                     return
                 }
             }
+            streak.reset()
             // Reject connections from other users (same-UID check)
             var euid: uid_t = 0
             var egid: gid_t = 0
