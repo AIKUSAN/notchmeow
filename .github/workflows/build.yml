@@ -447,6 +447,9 @@ jobs:
       - name: Hook ownership (only NotchMeow's own nm-hook entries are touched)
         run: bash scripts/test-hook-ownership.sh
 
+      - name: Service totals (Stripe's one currency, GitHub's pages, n8n's first run)
+        run: bash scripts/test-service-totals.sh
+
       - name: Relay listener after a failed accept (HookListen)
         run: bash scripts/test-hook-listen.sh
 

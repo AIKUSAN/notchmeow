@@ -27,3 +27,12 @@ test("the finished card asks the rule on both apps, and the Mac's rule says the 
   assert.ok(swift.includes('return "\\(agent) finished"'));
   assert.ok(swift.includes('agent.lowercased() != pillName?.lowercased() else { return "finished" }'));
 });
+
+test("GitHub's page size and cap are the Mac's on Windows and Linux (ServiceTotals)", () => {
+  const swift = repo("NotchBuddy/Sources/App/ServiceTotals.swift");
+  const rust = read("src-tauri/src/integrations.rs");
+  assert.match(swift, /static let githubPageSize = 100\b/);
+  assert.match(swift, /static let githubMaxPages = 50\b/);
+  assert.match(rust, /const GITHUB_PAGE_SIZE: usize = 100;/);
+  assert.match(rust, /const GITHUB_MAX_PAGES: i64 = 50;/);
+});

@@ -36,5 +36,13 @@ has   "the conversation list knows where it is"         $A/IslandViewContent.swi
 has   "the rename field too"                            $A/CompanionViews.swift ".islandWritingTools(inWindow: inWindow)"
 lines "no other place sets the behaviour"               $A/IslandViewContent.swift "writingToolsBehavior(" 1
 
+# F17: the service pollers ask the pure sums.
+has   "Stripe adds up one currency"                     $A/StripePoller.swift "guard let balance = ServiceTotals.stripeBalance(json) else { return }"
+hasnt "no sum across currencies"                        $A/StripePoller.swift 'allBuckets.compactMap { $0["amount"] as? Int }'
+has   "GitHub reads the next page"                      $A/GithubPoller.swift "ServiceTotals.githubNextPage(after: page, pageCount: repos.count, totalRepos: totalRepos)"
+has   "n8n remembers the first run"                     $A/N8nPoller.swift "ServiceTotals.n8nAnnounces(previous: self.lastExecutionId, id: id)"
+has   "Windows: Stripe's one currency"                  windows/src-tauri/src/integrations.rs "stripe_balance(&json)"
+has   "Windows: GitHub's pages"                         windows/src-tauri/src/integrations.rs "for page in 1..=github_pages(total_repos) {"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

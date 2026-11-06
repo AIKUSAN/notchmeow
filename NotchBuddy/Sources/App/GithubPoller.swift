@@ -56,18 +56,24 @@ final class GithubPoller: @unchecked Sendable {
         }.resume()
     }
 
-    private func fetchStars(token: String, totalRepos: Int) {
-        guard let url = URL(string: "https://api.github.com/user/repos?per_page=100&affiliation=owner&sort=pushed") else { return }
+    /// Reads the owned repositories a page of 100 at a time, one after the other, and adds their stars (upstream #862: one page counted only the first 100).
+    /// At most `ServiceTotals.githubMaxPages` pages. A failed page publishes nothing: the last count stays, as a failed read did before.
+    private func fetchStars(token: String, totalRepos: Int, page: Int = 1, starsSoFar: Int = 0) {
+        guard let url = URL(string: "https://api.github.com/user/repos?per_page=\(ServiceTotals.githubPageSize)&affiliation=owner&sort=pushed&page=\(page)") else { return }
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 
-        URLSession.shared.dataTask(with: req) { data, response, _ in
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, _ in
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard let data, code == 200,
                   let repos = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return }
 
-            let totalStars = repos.reduce(0) { $0 + (($1["stargazers_count"] as? Int) ?? 0) }
+            let totalStars = starsSoFar + ServiceTotals.repoStars(repos)
+            if let next = ServiceTotals.githubNextPage(after: page, pageCount: repos.count, totalRepos: totalRepos) {
+                self?.fetchStars(token: token, totalRepos: totalRepos, page: next, starsSoFar: totalStars)
+                return
+            }
             DispatchQueue.main.async {
                 AppState.shared.githubStats = GitHubStats(totalRepos: totalRepos, totalStars: totalStars)
             }

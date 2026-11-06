@@ -143,6 +143,28 @@ fn status_error(code: u16, unauthorised_hint: &str) -> String {
 
 // ── Stripe ────────────────────────────────────────────────────────────────────
 
+/// The available and pending buckets in the first bucket's currency, added up (upstream #860: 100 EUR and 100 USD read as 200 EUR). The Mac's
+/// `ServiceTotals.stripeBalance`; no bucket reads as 0 EUR, as before.
+fn stripe_balance(json: &Value) -> (i64, String) {
+    let buckets: Vec<&Value> = ["available", "pending"]
+        .iter()
+        .filter_map(|k| json.get(*k).and_then(Value::as_array))
+        .flatten()
+        .collect();
+    let currency = buckets
+        .first()
+        .and_then(|b| b.get("currency"))
+        .and_then(Value::as_str)
+        .unwrap_or("eur")
+        .to_string();
+    let amount: i64 = buckets
+        .iter()
+        .filter(|b| b.get("currency").and_then(Value::as_str) == Some(currency.as_str()))
+        .filter_map(|b| b.get("amount").and_then(Value::as_i64))
+        .sum();
+    (amount, currency)
+}
+
 async fn poll_stripe(app: AppHandle) {
     let Some(key) = secrets::get("stripe-api-key") else { return };
     let auth = format!("Basic {}", crate::ai::attachments::base64(format!("{key}:").as_bytes()));
@@ -157,23 +179,7 @@ async fn poll_stripe(app: AppHandle) {
     let (amount, currency) = match balance {
         Ok(r) if r.status().is_success() => {
             let json: Value = r.json().await.unwrap_or(json!({}));
-            let mut buckets: Vec<Value> = Vec::new();
-            for k in ["available", "pending"] {
-                if let Some(arr) = json.get(k).and_then(Value::as_array) {
-                    buckets.extend(arr.iter().cloned());
-                }
-            }
-            let currency = buckets
-                .first()
-                .and_then(|b| b.get("currency"))
-                .and_then(Value::as_str)
-                .unwrap_or("eur")
-                .to_string();
-            let amount: i64 = buckets
-                .iter()
-                .filter_map(|b| b.get("amount").and_then(Value::as_i64))
-                .sum();
-            (amount, currency)
+            stripe_balance(&json)
         }
         Ok(r) => {
             let code = r.status().as_u16();
@@ -264,6 +270,20 @@ async fn poll_stripe(app: AppHandle) {
 
 // ── GitHub ────────────────────────────────────────────────────────────────────
 
+const GITHUB_PAGE_SIZE: usize = 100;
+/// 5,000 repositories at most; the Mac's `ServiceTotals.githubMaxPages`.
+const GITHUB_MAX_PAGES: i64 = 50;
+
+/// How many pages of 100 the owned repositories fill, between 1 and GITHUB_MAX_PAGES (upstream #862: one page counted only the first 100).
+fn github_pages(total_repos: i64) -> i64 {
+    ((total_repos + 99) / 100).clamp(1, GITHUB_MAX_PAGES)
+}
+
+/// The stars of one page of repositories; one with no count adds nothing.
+fn repo_stars(repos: &[Value]) -> i64 {
+    repos.iter().filter_map(|r| r.get("stargazers_count").and_then(Value::as_i64)).sum()
+}
+
 async fn poll_github(app: AppHandle) {
     let Some(token) = secrets::get("github-token") else { return };
     let http = client();
@@ -293,31 +313,32 @@ async fn poll_github(app: AppHandle) {
         .and_then(Value::as_i64)
         .unwrap_or(0);
 
-    let repos = http
-        .get("https://api.github.com/user/repos?per_page=100&affiliation=owner&sort=pushed")
-        .header("Authorization", format!("Bearer {token}"))
-        .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "NotchMeow")
-        .send()
-        .await;
-    let stars: i64 = match repos {
-        Ok(r) if r.status().is_success() => r
-            .json::<Value>()
-            .await
-            .ok()
-            .and_then(|v| v.as_array().cloned())
-            .map(|list| {
-                list.iter()
-                    .filter_map(|r| r.get("stargazers_count").and_then(Value::as_i64))
-                    .sum()
-            })
-            .unwrap_or(0),
-        _ => 0,
-    };
+    // A page of 100 at a time, one after the other, at most GITHUB_MAX_PAGES. A failed page ends the count where it is (page 1 failing gives 0, as before).
+    let total_repos = public + private;
+    let mut stars: i64 = 0;
+    for page in 1..=github_pages(total_repos) {
+        let url = format!("https://api.github.com/user/repos?per_page={GITHUB_PAGE_SIZE}&affiliation=owner&sort=pushed&page={page}");
+        let response = http
+            .get(&url)
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "NotchMeow")
+            .send()
+            .await;
+        let Ok(r) = response else { break };
+        if !r.status().is_success() {
+            break;
+        }
+        let Ok(list) = r.json::<Vec<Value>>().await else { break };
+        stars += repo_stars(&list);
+        if list.len() < GITHUB_PAGE_SIZE {
+            break;
+        }
+    }
 
     emit(&app, IntegrationUpdate {
         id: "integration_github",
-        data: json!({ "totalRepos": public + private, "totalStars": stars }),
+        data: json!({ "totalRepos": total_repos, "totalStars": stars }),
         error: None,
         event: None,
     });
@@ -761,5 +782,42 @@ fn fmt_value(v: &Value) -> String {
         Value::Array(a) => format!("[{}]", a.len()),
         Value::Object(_) => "{…}".into(),
         other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stripe_balance_sums_one_currency() {
+        let payload = json!({
+            "available": [{ "amount": 10000, "currency": "eur" }, { "amount": 5000, "currency": "usd" }],
+            "pending": [{ "amount": 2000, "currency": "eur" }, { "amount": 3000, "currency": "usd" }]
+        });
+        assert_eq!(stripe_balance(&payload), (12000, "eur".to_string()));
+    }
+
+    #[test]
+    fn stripe_balance_with_no_bucket_is_zero_euros_as_before() {
+        assert_eq!(stripe_balance(&json!({})), (0, "eur".to_string()));
+    }
+
+    #[test]
+    fn github_pages_are_bounded() {
+        for (total, pages) in [(-3, 1), (0, 1), (1, 1), (100, 1), (101, 2), (250, 3), (5000, 50), (9999, 50)] {
+            assert_eq!(github_pages(total), pages, "{total} repositories");
+        }
+    }
+
+    #[test]
+    fn repo_stars_skips_a_repo_with_no_count() {
+        let repos = vec![
+            json!({ "stargazers_count": 42 }),
+            json!({ "stargazers_count": 10 }),
+            json!({ "name": "x" }),
+            json!({ "stargazers_count": 0 }),
+        ];
+        assert_eq!(repo_stars(&repos), 52);
     }
 }
