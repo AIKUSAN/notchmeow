@@ -85,14 +85,14 @@ The note effects carry `pill` (the removed front's pill) so a port knows which c
 
 Each case is `{name, config, steps}`. Each step is `{op, ...params, expect}`:
 
-- `admit` (`entry`): `expect` has `admitted`, `effects`, `front`, `order`.
-- `leave` (`ids`, `reason`): `expect` has `effects`, `front`, `order`.
-- `event` (`name`, `session`, `pill`, `tool`, `inputKey`): `expect` has `resolved`, `hold`, `pillHeld`, `effects`, `front`, `order`.
-- `prune` (`now`): `expect` has `removed`, `effects`, `front`, `order`.
+- `admit` (`entry`): `expect` always has `front` and `order`; `admitted` and `effects` are there only when the case states them.
+- `leave` (`ids`, `reason`): `expect` always has `front` and `order`; `effects` only when stated.
+- `event` (`name`, `session`, `pill`, `tool`, `inputKey`): `expect` always has `front` and `order`; `resolved`, `hold`, `pillHeld` and `effects` only when stated.
+- `prune` (`now`): `expect` always has `front` and `order`; `removed` and `effects` only when stated.
 - `cardOnScreen` (`front`, `expanded`, `view`): `expect` has `onScreen` only (no queue).
-- `countsAsWait` (`kind`): `expect` has `counts`, `front`, `order`.
+- `countsAsWait` (`kind`): `expect` always has `counts`, `front` and `order`.
 
-Every queue step's `expect` carries `front` (an id or `null`) and `order` (the ids in `seq` order).
+Every queue step's `expect` carries `front` (an id or `null`) and `order` (the ids in `seq` order). The other keys are the ones the case's hand expectations name; `reference.py` compares exactly the keys present.
 
 ## Case table
 
@@ -126,6 +126,9 @@ Every queue step's `expect` carries `front` (an id or `null`) and `order` (the i
 | `card-on-screen` | (`approval`, expanded, `approval`) true; (`approval`, expanded, `shelf`) false; (`question`, collapsed, `question`) false; (null, expanded, `approval`) false |
 | `tauri-approval-expiry-110s` | the Windows and Linux approval lifetime: `prune(109999)` removes nothing, `prune(110000)` removes |
 | `unknown-id-is-ignored` | `leave` of an id not in the queue removes nothing and gives no effect |
+| `event-question-never-holds` | a question (q1, s1) front, PreToolUse from s1: `resolved []`, `hold false` (only an approval holds), `pillHeld true`, no effects |
+| `ties-by-id` | two entries with equal `seq` (b, then a): the order is sorted by id, `[a, b]`, and the later admit of a shows it |
+| `session-end-one-release-per-pill` | two approvals of one pill and session (a1, a2) both resolved by SessionEnd: exactly one `releasePill`, then `noteHandled` |
 
 ## Platforms
 

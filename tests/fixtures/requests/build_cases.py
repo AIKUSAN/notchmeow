@@ -254,6 +254,21 @@ def cases():
          admit(A("a1", 1, "s1"), front="a1", effects=[show("a1")]),
          leave(["zz"], "answered", front="a1", order=["a1"], effects=[]))
 
+    case("event-question-never-holds", MAC,
+         admit(Q("q1", 1, "s1"), front="q1", effects=[show("q1")]),
+         event("PreToolUse", "s1", "AskUserQuestion", "", resolved=[], hold=False, pillHeld=True,
+               front="q1", order=["q1"], effects=[]))
+
+    case("ties-by-id", MAC,
+         admit(A("b", 5, "s1"), front="b", effects=[show("b")]),
+         admit(A("a", 5, "s2"), front="a", order=["a", "b"], effects=[show("a")]))
+
+    case("session-end-one-release-per-pill", MAC,
+         admit(A("a1", 1, "s1"), front="a1", effects=[show("a1")]),
+         admit(A("a2", 2, "s1"), front="a1", effects=[badge(PILL)]),
+         event("SessionEnd", "s1", "Bash", "", resolved=["a1", "a2"], hold=False, pillHeld=False,
+               front=None, order=[], effects=[release(), handled()]))
+
     return out
 
 

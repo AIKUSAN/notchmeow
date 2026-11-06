@@ -3109,6 +3109,218 @@
      "reason": "answered"
     }
    ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "event-question-never-holds",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "q1",
+      "hold": false,
+      "order": [
+       "q1"
+      ],
+      "pillHeld": true,
+      "resolved": []
+     },
+     "inputKey": "",
+     "name": "PreToolUse",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "AskUserQuestion"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "ties-by-id",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "b",
+      "inputKey": "kb",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 5,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "b"
+       }
+      ],
+      "front": "b",
+      "order": [
+       "b"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a",
+      "inputKey": "ka",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 5,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a"
+       }
+      ],
+      "front": "a",
+      "order": [
+       "a",
+       "b"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "session-end-one-release-per-pill",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "noteHandled",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": null,
+      "hold": false,
+      "order": [],
+      "pillHeld": false,
+      "resolved": [
+       "a1",
+       "a2"
+      ]
+     },
+     "inputKey": "",
+     "name": "SessionEnd",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "Bash"
+    }
+   ]
   }
  ],
  "constants": {
