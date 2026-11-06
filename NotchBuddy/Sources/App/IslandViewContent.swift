@@ -35,6 +35,13 @@ struct IslandViewContent: View {
         case .projects:
             // Built only while it is the active view, as the shelf's is: an inactive screen has no rows on screen.
             if state.view == .projects { ProjectsScreenHost() }
+        case .music:
+            // Option D (GitHub build only): built only while it is the active view, as the shelf's is. The App Store build has no way into it.
+            #if !APPSTORE
+            if state.view == .music { MusicViewHost(state: state) }
+            #else
+            EmptyView()
+            #endif
         }
     }
 }
@@ -4480,48 +4487,18 @@ struct MusicControlButton: View {
 // MARK: - Music Card View (GitHub build only)
 
 #if !APPSTORE
-/// The open island's music card (option C): MusicCardContent (MusicCardViews.swift) fed from MusicController. It tells the controller when it is on screen
-/// (the island open on the overview), which then reads the shown app once; its clock runs only then.
+/// The open island's music card (option C): MusicCardContent (MusicCardViews.swift) fed from MusicController (cardModel and cardActions, shared with the Music view,
+/// MusicViewHost.swift). It tells the controller when it is on screen (the island open on the overview), which then reads the shown app once; its clock runs only then.
 struct MusicCardView: View {
     @ObservedObject private var controller = MusicController.shared
     @ObservedObject private var appState = AppState.shared
 
     var body: some View {
         let onScreen = appState.view == .overview
-        MusicCardContent(model: model(onScreen: onScreen), actions: actions)
+        MusicCardContent(model: controller.cardModel(playing: appState.musicPlaying, onScreen: onScreen), actions: controller.cardActions)
             .onAppear { MusicController.shared.cardShown(onScreen) }
             .onChange(of: onScreen) { _, now in MusicController.shared.cardShown(now) }
             .onDisappear { MusicController.shared.cardShown(false) }
-    }
-
-    private func model(onScreen: Bool) -> MusicCardModel {
-        let face = MusicCardRules.face(denied: controller.deniedApp, shown: controller.shownApp, lastShown: controller.lastShown)
-        guard case .track(let app) = face else { return MusicCardModel(face: face) }
-        return MusicCardModel(
-            face: face,
-            title: MusicCardRules.title(controller.trackTitle, app: app),
-            subtitle: MusicCardRules.subtitle(artist: controller.artist, album: controller.album),
-            playing: appState.musicPlaying,
-            onScreen: onScreen,
-            clock: controller.clock,
-            shuffle: controller.shuffle,
-            repeatMode: controller.repeatMode,
-            volume: controller.volume,
-            cover: controller.cover)
-    }
-
-    private var actions: MusicCardActions {
-        let music = MusicController.shared
-        return MusicCardActions(
-            open: { music.openMusic() },
-            openSettings: { music.openAutomationSettings() },
-            playPause: { music.playPause() },
-            previous: { music.previousTrack() },
-            next: { music.nextTrack() },
-            seek: { music.seek(toFraction: $0) },
-            shuffle: { music.toggleShuffle() },
-            cycleRepeat: { music.cycleRepeat() },
-            volume: { music.setVolume($0, final: $1) })
     }
 }
 #endif

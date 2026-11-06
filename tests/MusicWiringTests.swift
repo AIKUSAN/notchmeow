@@ -129,10 +129,10 @@ enum MusicWiringTests {
         CT.checkTrue("MusicCardViews.swift is GitHub-only", views.hasPrefix("#if !APPSTORE") && views.hasSuffix("#endif\n"))
         let viewNeedles = [
             "MusicCardView()\n                .accessibilityIdentifier(MusicController.marker)",
-            "MusicCardContent(model: model(onScreen: onScreen), actions: actions)",
+            "MusicCardContent(model: controller.cardModel(playing: appState.musicPlaying, onScreen: onScreen), actions: controller.cardActions)",
             ".onChange(of: onScreen) { _, now in MusicController.shared.cardShown(now) }",
             ".onDisappear { MusicController.shared.cardShown(false) }",
-            "MusicCardRules.face(denied: controller.deniedApp, shown: controller.shownApp, lastShown: controller.lastShown)",
+            "case .music:\n            // Option D (GitHub build only): built only while it is the active view, as the shelf's is. The App Store build has no way into it.\n            #if !APPSTORE\n            if state.view == .music { MusicViewHost(state: state) }\n            #else\n            EmptyView()\n            #endif",
             "return task.id == \"integration_music\"",
         ]
         CT.check("the island feeds the card from the controller", viewNeedles.filter { !v.contains($0) }, [])
@@ -168,6 +168,34 @@ enum MusicWiringTests {
         ]
         CT.check("the Music view's card and the note", viewCardNeedles.filter { !viewCard.contains($0) }, [])
         CT.check("the Music view's card logs, stores and fetches nothing, and keeps no time of its own", viewBanned.filter { viewCard.contains($0) }, [])
+
+        CT.section("option D in the island: the case and its row, the note after the folder, the tall view, the dance, the host, and no migration")
+        let host = source("MusicViewHost.swift"), types = source("IslandTypes.swift"), root = source("IslandRootView.swift"), canvas = source("BotCanvasView.swift"), appState = source("AppState.swift")
+        CT.checkTrue("MusicViewHost.swift is GitHub-only", host.hasPrefix("#if !APPSTORE") && host.hasSuffix("#endif\n"))
+        CT.checkTrue("the case and its layout row (every build: a dictionary literal cannot hold an #if)", types.contains("    case music\n") && types.contains(".music:     ViewLayout(height: 192, botX: 68,  botY: 112, botDiameter: 58, agentMode: .none),"))
+        CT.checkTrue("the note comes right after the folder, GitHub build only", root.contains("TabButton(icon: \"folder.fill\", view: .projects, state: state)\n                #if !APPSTORE\n                MusicNoteButton(state: state)\n                #endif\n"))
+        CT.checkTrue("the Music view is tall only while active", root.contains("|| tallOverview || (v == .music && active)"))
+        let danceStart = canvas.range(of: "guard AppState.shared.musicPlaying else { return false }")?.lowerBound
+        let musicDance = canvas.range(of: "if state.mode == .expanded && state.view == .music { return true }")?.lowerBound
+        let pillGuard = canvas.range(of: "guard AppState.shared.activeIntegrations.contains(\"integration_music\") else { return false }")?.lowerBound
+        CT.checkTrue("the Music view's cat dances before the pill's guard; the compact dance stays the pill's", danceStart != nil && musicDance != nil && pillGuard != nil && danceStart! < musicDance! && musicDance! < pillGuard!)
+        let hostNeedles = [
+            "static let marker = \"NM_MUSIC_VIEW_IN_TOP_BAR\"", ".accessibilityIdentifier(Self.marker)",
+            "let face = MusicCardRules.face(denied: deniedApp, shown: shownApp, lastShown: lastShown)",
+            "MusicCardModel(face: face, idleLine: MusicViewRules.idleLine(lastShown: lastShown))",
+            "let onScreen = state.mode == .expanded",
+            "if MusicViewRules.leavesMusicView(onMusicView: state.view == .music, look: look) { state.view = .overview; return }\n                music.cardShown(onScreen, place: .view)",
+            ".onChange(of: onScreen) { _, now in music.cardShown(now, place: .view) }",
+            ".onDisappear { music.cardShown(false, place: .view) }",
+            "guard MusicViewRules.leavesMusicView(onMusicView: state.view == .music, look: now) else { return }",
+            "MusicViewRules.noteLook(running: music.runningApps, shown: music.shownApp, playing: state.musicPlaying)",
+            "selected: state.view == .music", "withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { state.view = .music }",
+            "openApp: { self.open($0) }",
+        ]
+        CT.check("the host has every needle", hostNeedles.filter { !host.contains($0) }, [])
+        CT.check("the host logs, stores and fetches nothing, and keeps no time of its own", viewBanned.filter { host.contains($0) }, [])
+        CT.checkTrue("the pill is still off by default: AppState's default integrations do not hold it", appState.contains("@Published var activeIntegrations: Set<String> = [\"integration_resend\", \"integration_n8n\", \"integration_vercel\", \"integration_github\"] {"))
+        CT.checkTrue("and no migration touches it: an existing user's choice is kept", !appState.contains("\"integration_music\""))
 
         CT.section("the catalog: the idle name is Music, the pill is still githubOnly and still the same red")
         let lines = catalog.components(separatedBy: "\n")

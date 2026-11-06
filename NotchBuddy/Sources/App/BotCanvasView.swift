@@ -51,9 +51,11 @@ struct BotCanvasView: View {
                 let dancing: Bool = {
                     #if !APPSTORE
                     guard AppState.shared.musicPlaying else { return false }
-                    guard AppState.shared.activeIntegrations.contains("integration_music") else { return false }
                     let allowed: Set<BotState> = [.idle, .working, .thinking, .searching, .finished]
                     guard allowed.contains(shownState) else { return false }
+                    // The Music view (option D): its cat dances with or without the pill. Everywhere else the dance stays the pill's.
+                    if state.mode == .expanded && state.view == .music { return true }
+                    guard AppState.shared.activeIntegrations.contains("integration_music") else { return false }
                     if state.mode == .compact { return true }
                     return state.mode == .expanded && state.view == .overview && state.focusId == "integration_music"
                     #else

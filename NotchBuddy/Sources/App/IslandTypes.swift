@@ -18,6 +18,8 @@ enum IslandView: String, CaseIterable {
     case sidekick
     /// The Projects screen (sub-project P-mac): every project and its sessions, in the island (`ProjectsScreen.swift`).
     case projects
+    /// The Music view (option D, GitHub build only): the note in the top bar opens it (`MusicViewHost`). The App Store build declares the case but has no way into it.
+    case music
 }
 
 // MARK: - Bot State
@@ -228,6 +230,8 @@ enum IslandConst {
         .sidekick:  ViewLayout(height: 160, botX: 62,  botY: nil, botDiameter: 56, agentMode: .column),
         // The Projects screen (P-mac): the cat keeps the left, the list of projects starts at the top
         .projects:  ViewLayout(height: 240, botX: 54,  botY: nil, botDiameter: 46, agentMode: .none),
+        // The Music view (option D): one card across the island, 620 × 140 (192 − 8 − 34 − 10); the cat keeps the overview's place and size, centred on the card
+        .music:     ViewLayout(height: 192, botX: 68,  botY: 112, botDiameter: 58, agentMode: .none),
         .settings:  ViewLayout(height: 160, botX: 54,  botY: nil, botDiameter: 46, agentMode: .none),
         // The shelf (G1): the cat keeps the left, the content starts at 90
         .shelf:     ViewLayout(height: 176, botX: 54,  botY: nil, botDiameter: 46, agentMode: .none),
