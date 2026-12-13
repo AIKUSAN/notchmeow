@@ -15,7 +15,7 @@ registerHooks({
 const timers = new Map();
 let timerId = 0;
 globalThis.window = {
-  setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; },
+  setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms, at: clock }); return timerId; },
   clearTimeout: (id) => { timers.delete(id); },
 };
 // Stop's 5.2 s return to idle takes the global timers (stoptimers.ts): turned by hand here too, so no real timer outlives a test.
@@ -25,7 +25,7 @@ globalThis.clearTimeout = (id) => (typeof id === "number" ? window.clearTimeout(
 let clock = 1_000_000;
 Date.now = () => clock;
 
-const { handBackQueued, handleHook, settleRequest, takeHook } = await import("../../src/island/hooks.ts");
+const { handBackQueued, handleHook, requestBookkeeping, settleRequest, takeHook } = await import("../../src/island/hooks.ts");
 const { State } = await import("../../src/core/state.ts");
 const { Bridge } = await import("../../src/core/bridge.ts");
 const { Sound } = await import("../../src/core/sound.ts");
@@ -41,7 +41,8 @@ Hub.sk = { hook() {}, explain: () => null, approvalAnswered: (agent, session) =>
 
 const island = {
   pinned: false,
-  noteActivity() {}, agentActivity() {}, emote() {}, reveal() {},
+  reveals: 0,
+  noteActivity() {}, agentActivity() {}, emote() {}, reveal() { this.reveals += 1; },
   alert(view) { State.view = view; State.mode = "expanded"; this.pinned = State.isPinned; },
   setView(view) { State.view = view; State.mode = "expanded"; },
   holdOpen() { this.pinned = true; },
@@ -224,7 +225,7 @@ test("the same request id twice is one entry and one timer", () => {
   assert.equal(armed(), 1);
 });
 
-test("pause hands back every request waiting behind the shown card, so none can pop the paused island open", () => {
+test("pause hands back every request waiting behind the shown card, so none of their cards can pop the paused island open", () => {
   reset();
   ask("r1", "s1", "alpha");
   ask("r2", "s2", "beta", { agent_id: "kit" });
@@ -248,6 +249,90 @@ test("pause hands back every request waiting behind the shown card, so none can 
   assert.equal(card(), null);
   assert.notEqual(State.view, "approval");
   State.paused = false;
+});
+
+const stopFrom = (name, session) => hook({ hook_event_name: name, session_id: session, cwd: "/w/beta" });
+
+test("another session's Stop or StopFailure leaves a waiting approval card on screen (the Mac blocks other alerts while a request waits)", () => {
+  for (const name of ["Stop", "StopFailure"]) {
+    reset();
+    ask("r1", "s1", "alpha");
+    assert.deepEqual([State.mode, State.view], ["expanded", "approval"], name);
+    stopFrom(name, "s2");
+    assert.deepEqual([State.mode, State.view, card()], ["expanded", "approval", "r1"], name);
+  }
+});
+
+test("a folded island is not force-expanded by another session's Stop while a request waits, and a hidden one only reveals", () => {
+  reset();
+  ask("r1", "s1", "alpha");
+  State.mode = "compact"; State.view = "approval"; island.reveals = 0;
+  stopFrom("Stop", "s2");
+  assert.deepEqual([State.mode, State.view, card(), island.reveals], ["compact", "approval", "r1", 0]);
+  State.mode = "hidden"; island.reveals = 0;
+  stopFrom("Stop", "s2");
+  assert.deepEqual([State.mode, State.view, card(), island.reveals], ["hidden", "approval", "r1", 1]);
+});
+
+test("with no request waiting, another session's Stop opens the island on its finish, as before", () => {
+  reset();
+  State.mode = "expanded"; State.view = "overview";
+  stopFrom("Stop", "s2");
+  assert.deepEqual([State.mode, State.view], ["expanded", "finished"]);
+  reset();
+  State.mode = "compact"; State.view = "overview";
+  stopFrom("Stop", "s2");
+  assert.deepEqual([State.mode, State.view], ["expanded", "finished"]);
+});
+
+test("a queued request's deadline counts from its arrival: promoted at 100 s, it still expires at 110 s", () => {
+  reset();
+  const t0 = clock;
+  ask("r1", "s1", "alpha");
+  ask("r2", "s2", "beta");
+  clock = t0 + 100_000;
+  settleRequest(island, "r1", "answered");
+  assert.equal(card(), "r2");
+  const due = [...timers.values()].filter((t) => t.ms === TAURI_REQUEST_CONFIG.lifetimeMs.approval);
+  assert.deepEqual(due.map((t) => t.at + t.ms), [t0 + 110_000], "one timer, armed at arrival");
+  due[0].fn();
+  assert.deepEqual(queued(), [], "and it is the one that expires the request");
+});
+
+test("the past-the-cap rule, row by row: a request is handed back only on a full queue and only when no other row holds", () => {
+  const full = () => {
+    for (let i = 0; i < TAURI_REQUEST_CONFIG.maxPerKind; i++) ask(`q${i}`, `s-q${i}`, "alpha");
+    sent.length = fed.length = 0;
+  };
+  const request = { hook_event_name: "PermissionRequest", request_id: "x", session_id: "s-x", cwd: "/w/beta", tool_name: "Bash", tool_input: { command: "echo x" } };
+  const stepMark = { sessionId: "s-x", pillId: CLAUDE, host: "VS Code", kind: "permission", words: "VS Code", at: clock };
+  const rows = [
+    { row: "a Claude Code request on a full queue is handed back", full: true, payload: request, expect: [] },
+    { row: "a Claude Code request on a queue with room is a wait", full: false, payload: request, expect: ["x"] },
+    { row: "a Claude app request on a full queue is handed back", full: true, payload: { ...request, nm_agent: "claude-desktop" }, expect: [] },
+    { row: "a tagged agent's request on a full queue still counts as a wait", full: true, payload: { ...request, nm_agent: "gemini" }, expect: ["x"] },
+    { row: "AskUserQuestion on a full queue still counts as a wait", full: true, payload: { ...request, tool_name: "AskUserQuestion" }, expect: ["x"] },
+    { row: "a request the app stepped back still counts as a wait", full: true, payload: request, stepBack: stepMark, expect: ["x"] },
+    { row: "a Stop on a full queue is never handed back", full: true, payload: { hook_event_name: "Stop", session_id: "s-x", cwd: "/w/beta" }, expect: ["Stop"] },
+  ];
+  for (const r of rows) {
+    reset();
+    if (r.full) full();
+    handleHook(island, r.payload, r.stepBack);
+    assert.deepEqual(fed, r.expect, r.row);
+  }
+});
+
+test("a request that leaves takes its timer and its project with it", () => {
+  reset();
+  const base = requestBookkeeping();
+  ask("r1", "s1", "alpha");
+  ask("r2", "s2", "beta");
+  assert.deepEqual(requestBookkeeping(), { timers: base.timers + 2, projects: base.projects + 2 });
+  settleRequest(island, "r1", "answered");
+  assert.deepEqual(requestBookkeeping(), { timers: base.timers + 1, projects: base.projects + 1 });
+  settleRequest(island, "r2", "timedOut");
+  assert.deepEqual(requestBookkeeping(), base);
 });
 
 test("the order is the order of receipt, not of the foreground read's end", async () => {
@@ -333,6 +418,17 @@ test("the guard hears when the card is off screen: another view, or the island f
   assert.match(view, /leave\(\) \{\s*if \(guard\.shown\(null, performance\.now\(\)\)\) dropFocus\(\);\s*\},/);
   assert.match(view, /if \(guard\.blocks\(State\.pendingApproval\?\.requestId \?\? null, performance\.now\(\)\)\) return;\s*actions\.decide\(d\);/);
   assert.match(island_ts, /if \(on\) view\.sync\(\);\s*if \(!on \|\| !expanded\) view\.leave\?\.\(\);/);
+});
+
+test("the past-the-cap rule is the whole expression: the expired clause is no listener the tests can reach, so it is pinned here", () => {
+  assert.match(hooks, /const handedBackPastCap = payload\.hook_event_name === "PermissionRequest" && !stepBack && \(isClaudeDesktopTag\(payload\.nm_agent\) \|\| validateAgent\(payload\.nm_agent\) === null\)\s*&& payload\.tool_name !== "AskUserQuestion" && !\(payload\.request_id && expiredApprovals\.has\(payload\.request_id\)\) && !State\.requests\.countsAsWait\("approval"\);/);
+});
+
+test("the surface guard mirrors the Mac: no other alert takes the island while a request waits", () => {
+  const body = between(hooks, "const surface = (view", "\n  };");
+  assert.match(body, /const requestWaits = !State\.requests\.isEmpty;/);
+  assert.match(body, /if \(isAlert && !requestWaits\) island\.setView\(view\);/);
+  assert.match(body, /else if \(isAlert && !requestWaits\) \{\s*island\.alert\(view\);\s*\} else if \(State\.mode === "hidden"\) \{\s*island\.reveal\(\);/);
 });
 
 test("pausing, and only pausing, hands the waiting requests back", () => {

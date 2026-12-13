@@ -27,6 +27,11 @@ const requestTimeouts = new Map<string, number>();
 /** The project of each queued request, by request id: the Claude Code pill is named for the request whose card shows. Memory only. */
 const requestProjects = new Map<string, { name: string; cwd: string }>();
 
+/** The two maps' sizes, for the wiring test: a request that leaves takes its timer and its project with it. */
+export function requestBookkeeping(): { timers: number; projects: number } {
+  return { timers: requestTimeouts.size, projects: requestProjects.size };
+}
+
 /** The same for each request waiting on a chat's own card: after this the terminal has taken over. */
 const chatTimeouts = new Map<string, number>();
 
@@ -165,7 +170,7 @@ export function settleRequest(island: Island, requestId: string, reason: Request
   finishLeave(island, [requestId], State.requests.leave([requestId], reason));
 }
 
-/** Pause (main.ts): a paused island answers at once, so every request waiting behind the shown card goes back to the terminal now and can never pop it open. The shown card stays as it was. */
+/** Pause (main.ts): a paused island answers at once, so every request waiting behind the shown card goes back to the terminal now, and its card can never pop the island open (the Sidekick's waiting nudge still can). The shown card stays as it was. */
 export function handBackQueued(island: Island): void {
   const ids = State.requests.entries.map((e) => e.id).filter((id) => id !== State.pendingApproval?.requestId);
   for (const id of ids) void Bridge.approvalDecline(id);
@@ -388,11 +393,15 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
   const kitten = kittenEventOf(payload, performance.now());
   if (kitten) State.kittenEvent(agentId, kitten);
 
-  /** Alerts force the island open; work events only reveal the compact island. */
+  /**
+   * Alerts force the island open; work events only reveal the compact island. While a request waits, no other alert takes the island
+   * (HookServer.expandIfNeeded on the Mac): a hidden island still only reveals.
+   */
   const surface = (view: Parameters<Island["alert"]>[0], isAlert: boolean) => {
+    const requestWaits = !State.requests.isEmpty;
     if (State.mode === "expanded") {
-      if (isAlert) island.setView(view);
-    } else if (isAlert) {
+      if (isAlert && !requestWaits) island.setView(view);
+    } else if (isAlert && !requestWaits) {
       island.alert(view);
     } else if (State.mode === "hidden") {
       island.reveal();
