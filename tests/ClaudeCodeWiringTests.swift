@@ -180,14 +180,16 @@ enum ClaudeCodeWiringTests {
         T.checkTrue("a click on a card that is no longer the front is ignored before anything is popped",
                     guardAt != nil && popAt != nil && guardAt! < popAt!)
         // 3. After the user's own approval or question is resolved, a queued chat card comes back.
-        for name in ["dismissApprovalCard", "sendApprovalDecision", "dismissQuestionCard"] {
-            let text = body(of: name, in: hook)
-            let call = text.range(of: "resurfaceChatApproval()")
-            let tail = call.map { String(text[$0.upperBound...]) } ?? ""
-            let head = call.map { String(text[..<$0.lowerBound].suffix(40)) } ?? ""
-            T.checkTrue("\(name) ends by bringing a queued chat card back, only in a build that has the engine",
-                        call != nil && tail.hasPrefix("\n        #endif\n    }") && head.contains("#if !APPSTORE"))
-        }
+        // Every request leaves the queue through apply (its one screen and pill side), so apply brings the chat card back; the two senders end by leaving the queue.
+        let applyText = body(of: "apply", in: hook)
+        let applyCall = applyText.range(of: "resurfaceChatApproval()")
+        let applyTail = applyCall.map { String(applyText[$0.upperBound...].prefix(40)) } ?? ""
+        let applyHead = applyCall.map { String(applyText[..<$0.lowerBound].suffix(40)) } ?? ""
+        T.checkTrue("apply brings a queued chat card back, only in a build that has the engine",
+                    applyCall != nil && applyTail.hasPrefix("\n                #endif") && applyHead.contains("#if !APPSTORE"))
+        T.checkTrue("sendApprovalDecision and sendQuestionAnswers each end by leaving the queue",
+                    body(of: "sendApprovalDecision", in: hook).contains("leaveRequests([entry.id], reason: .answered)")
+                        && body(of: "sendQuestionAnswers", in: hook).contains("leaveRequests([entry.id], reason: .answered)"))
         let back = body(of: "resurfaceChatApproval", in: hook)
         T.checkTrue("and never while the user's own approval or question is still waiting",
                     back.contains("state.pendingApproval == nil, state.pendingQuestion == nil"))

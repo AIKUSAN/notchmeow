@@ -78,9 +78,9 @@ enum ProjectsWiringTests {
     /// The hook server's feed pins over its code: three feeds, one per handler, each after the chat's own run is filtered out and before what would return first.
     static func feedPins(_ hooks: String) -> [Pin] {
         let procEvent = at("private func processEvent(name: String, payload: [String: Any]) {", in: hooks)
-        let procPerm = at("private func processPermissionRequest(fd: Int32, payload: [String: Any]) {", in: hooks)
-        let procQ = at("private func processQuestionRequest(fd: Int32, parsed: AskQuestion, payload: [String: Any]) {", in: hooks)
-        let gate = at("if let pending = state.pendingApproval, agentId == pending.pillId {", in: hooks, from: procEvent)
+        let procPerm = at("private func processPermissionRequest(fd: Int32, payload: [String: Any], seq: UInt64) {", in: hooks)
+        let procQ = at("private func processQuestionRequest(fd: Int32, parsed: AskQuestion, payload: [String: Any], seq: UInt64) {", in: hooks)
+        let gate = at("let gate = gateRequests(", in: hooks, from: procEvent)
         let routeE = at("ClaudeHookRouting.route(payload: payload", in: hooks, from: procEvent)
         let feedE = at(feedLine, in: hooks, from: procEvent)
         let answersP = at("if HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) {", in: hooks, from: procPerm)
@@ -172,7 +172,7 @@ enum ProjectsWiringTests {
         for pin in feedPins(hooks) { CT.checkTrue(pin.label, pin.holds) }
 
         CT.section("the question remembers its session, beside its pill")
-        CT.checkTrue("processQuestionRequest sets the session beside the pill (and the reply link, B8)", hooks.contains("        state.questionPillId = pillId\n        state.questionReplyLink = HookOrigin.replyLink(rawAgent: rawAgent)\n        state.questionSessionId = sessionId\n") && count("state.questionSessionId = sessionId", in: hooks) == 1)
+        CT.checkTrue("publishRequests sets the question's session beside its pill (and the reply link, B8)", hooks.contains("state.questionPillId = entry.pillId\n            state.questionReplyLink = replyLink\n            state.questionSessionId = entry.sessionId\n") && count("state.questionSessionId = entry.sessionId", in: hooks) == 1)
         CT.checkTrue("AppState declares questionSessionId beside questionPillId", state.contains("    var questionPillId: String = \"\"\n    var questionSessionId: String = \"\"\n"))
 
         CT.section("the jump: a new route beside the pill's, and the pill's own route is untouched")
@@ -241,11 +241,10 @@ enum ProjectsWiringTests {
                      screen.contains("struct ProjectsScreenHost: View") && screen.contains("ProjectsScreenContent(view: model.appView(), active: state.mode == .expanded && state.view == .projects, onRow: { ProjectsScreenHost.open($0) })"))
         CT.check("the screen references the marker once, so it is linked in every build", count("ProjectsModel.marker", in: screen), 1)
         let openBody = tail(screen, from: at("static func open(_ session: String)", in: screen))
-        let approvalAt = at("state.view = .approval", in: openBody), questionAt = at("state.view = .question", in: openBody)
+        let frontAt = at("if let front = state.requests.front, ProjectsRegistry.same(front.sessionId, session) {", in: openBody)
         let bringAt = at("AgentTarget.bringForward(session: session)", in: openBody)
-        CT.checkTrue("a row's click: that session's waiting approval first, then its waiting question, else its own app (AgentTarget.bringForward)",
-                     approvalAt > 0 && questionAt > approvalAt && bringAt > questionAt
-                        && openBody.contains("ProjectsRegistry.same(approval.sessionId, session)") && openBody.contains("ProjectsRegistry.same(state.questionSessionId, session)"))
+        CT.checkTrue("a row's click: the session's request at the front of the queue opens its card, else its own app comes forward (AgentTarget.bringForward)",
+                     frontAt >= 0 && bringAt > frontAt && openBody.contains("state.view = front.kind == .question ? .question : .approval"))
 
         CT.section("Task 9: the island shows the screen only on its view; the folder tab, the menu item and the shortcut reach it")
         let content = source("IslandViewContent.swift"), root = source("IslandRootView.swift"), types = source("IslandTypes.swift")

@@ -12,7 +12,7 @@ enum AgentTarget {
         case "integration_claude":
             // The app of the session the user is looking at (HookOrigin.tapHost): the open card's session on this pill, else the pill's current one.
             let appState = AppState.shared
-            let cardSession = appState.pendingApproval.flatMap { $0.pillId == pillId ? $0.sessionId : nil }
+            let cardSession = appState.requests.front.flatMap { $0.pillId == pillId ? $0.sessionId : nil }
             let host = HookOrigin.tapHost(cardSession: cardSession, currentSession: appState.pillSessions[pillId], sessionHosts: appState.sessionHosts, pillHost: appState.hostBundleIds[pillId])
             // A session from the Claude app: that app, in every build, started again when it was quit (such a session is in no terminal).
             if case .app(let id) = host, id == HookOrigin.desktopBundleId, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {

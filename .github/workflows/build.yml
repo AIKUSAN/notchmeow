@@ -273,6 +273,9 @@ jobs:
       - name: Hook routing (VS Code and every terminal reach the Claude Code pill)
         run: bash scripts/test-hook-origin.sh
 
+      - name: Request queue wiring (HookServer, AppState, QuestionView, defaultView, Sidekick, Projects)
+        run: bash scripts/test-request-queue-wiring.sh
+
       - name: Hook routing wiring (source pins of HookServer, ApprovalInfo, AppState and the pill's tap)
         run: bash scripts/test-hook-origin-wiring.sh
 

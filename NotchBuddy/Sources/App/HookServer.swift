@@ -767,7 +767,11 @@ final class HookServer: @unchecked Sendable {
         let stepped = FocusAwareApp.stepBack(payload: payload, route: route, kind: (payload["tool_name"] as? String) == "AskUserQuestion" ? .question : .permission)
         // A Claude app request handed back without a card (an AskUserQuestion) waits in the app too: HookOrigin.cardlessWaitHost names it.
         let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload["tool_name"] as? String ?? "")
-        ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
+        // A request that would be handed back past the queue's cap is no wait on the notch: Projects never hears of it (B1, owner 2026-11-06).
+        pruneRequests()   // the cap is read after the run-out requests leave (the admission below reads it too)
+        let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)
+            && (payload["tool_name"] as? String) != "AskUserQuestion" && !state.requests.countsAsWait(.approval)
+        if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }
         if stepped != nil {   // "ask" at once, no card, no sound
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -1032,7 +1036,10 @@ final class HookServer: @unchecked Sendable {
         // Focus awareness: a question from a session whose app is in front is answered in that app (FocusAwareApp), and Projects counts it as "Waiting in <host>".
         let stepped = FocusAwareApp.stepBack(payload: payload, route: route, kind: .question)
         let waitIn = stepped?.host
-        ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
+        // As the permission handler: a question handed back past the cap is no Projects wait (B1, owner 2026-11-06).
+        pruneRequests()   // the cap is read after the run-out requests leave (the admission below reads it too)
+        let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) && !state.requests.countsAsWait(.question)
+        if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }
         if stepped != nil {   // "ask" at once, no card, no sound
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)

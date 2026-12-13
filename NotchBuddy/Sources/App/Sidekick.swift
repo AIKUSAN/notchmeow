@@ -55,9 +55,10 @@ final class Sidekick {
             #if !APPSTORE
             if app.chatApproval != nil { return "approval" }
             #endif
-            return app.pendingApproval != nil ? "approval" : app.pendingQuestion != nil ? "question" : nil
+            return app.requests.front?.kind.rawValue
         }
-        env.ownCardShown = { let app = AppState.shared; return app.pendingApproval != nil && app.mode == .expanded && app.view == .approval }
+        // Any request card on screen holds the waiting nudge; once the user has switched away from a waiting card it may remind them (B1 + F11).
+        env.ownCardShown = { let app = AppState.shared; return RequestQueue.cardOnScreen(front: app.requests.front?.kind, expanded: app.mode == .expanded, view: app.view == .approval ? "approval" : app.view == .question ? "question" : "") }
         // The mark's end, in the sidekick's clock (ms): the mark's age is read in seconds since the reference date, the clock is the wall clock, so the rest of the lifetime is added to the clock's now.
         env.stepBackEnd = { sessionId in
             guard let mark = AppState.shared.focusMarks.forSession(sessionId, now: FocusAwareApp.now()) else { return nil }
