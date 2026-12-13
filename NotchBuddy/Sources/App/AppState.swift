@@ -633,11 +633,11 @@ final class AppState: ObservableObject {
         if waiting { heldPills[id] = (state, HookOrigin.heldLine(entryExists: heldPills[id] != nil, held: heldPills[id]?.finalLine, current: tasks[idx].finalLine)) } else { heldPills[id] = nil }
     }
 
-    /// The card's own state (the approval, the question): shown at once, even over another card on the pill; nothing is held for it.
+    /// The card's own state (the approval, the question): shown at once, even over another card on the pill. A hold stays while any request still waits
+    /// on the pill: releasePill clears it when the last one leaves, and showing a queued request never clears it (updateTask sets a hold only while one waits).
     func showCardState(id: String, state: BotState) {
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }
         tasks[idx].state = state
-        heldPills[id] = nil
     }
 
     /// The pill's final line (the last message a Stop shows). Held with the state while a card waits on a pill that has a held state.

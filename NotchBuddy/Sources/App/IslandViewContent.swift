@@ -475,7 +475,7 @@ struct ApprovalView: View {
             CardBackground(wash: .amber)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    AgentWho(task: state.focusTask, label: "needs permission")
+                    AgentWho(task: approval.flatMap { a in state.tasks.first { $0.id == a.pillId } }, label: "needs permission")
                     Spacer(minLength: 6)
                     if approval?.risk == "high" { RiskBadge() }
                 }

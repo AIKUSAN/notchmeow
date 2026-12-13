@@ -20,7 +20,7 @@ enum RequestQueueWiringTests {
 
     @MainActor static func main() {
         let hooks = source("HookServer.swift"), view = source("IslandViewContent.swift"), wc = source("IslandWindowController.swift")
-        let sidekick = source("Sidekick.swift"), queue = source("RequestQueue.swift")
+        let sidekick = source("Sidekick.swift"), queue = source("RequestQueue.swift"), app = source("AppState.swift")
         let projects = source("ProjectsScreen.swift"), target = source("AgentTarget.swift")
         CT.section("the sources were read")
         CT.checkTrue("the files are there", hooks.contains("final class HookServer") && view.contains("struct ApprovalView: View {") && queue.contains("struct RequestQueue"))
@@ -80,6 +80,19 @@ enum RequestQueueWiringTests {
         CT.checkTrue("the waiting nudge waits for any request card on screen", sidekick.contains("RequestQueue.cardOnScreen("))
         CT.checkTrue("the chat's approval card names the front's pill", target.contains("let cardSession = appState.requests.front.flatMap { $0.pillId == pillId ? $0.sessionId : nil }"))
         CT.checkTrue("Projects opens the front request's card, or brings the app forward", projects.contains("if let front = state.requests.front, ProjectsRegistry.same(front.sessionId, session) {"))
+
+        CT.section("the approval header names its own pill, never another project's (owner's ruling, 2026-11-06)")
+        let approvalCard = slice(view, from: at("struct ApprovalView: View {", in: view), to: at("struct QuestionView: View {", in: view))
+        CT.checkTrue("AgentWho takes the pill whose id is the approval's pillId, with no fallback to the focused pill",
+                     approvalCard.contains("AgentWho(task: approval.flatMap { a in state.tasks.first { $0.id == a.pillId } }, label: \"needs permission\")")
+                        && !approvalCard.contains("state.focusTask"))
+
+        CT.section("a queued request never clears a pill's held state (B1, the second request on a pill)")
+        let showCard = slice(app, from: at("func showCardState(id: String, state: BotState) {", in: app), to: at("/// The pill's final line", in: app))
+        CT.checkTrue("showCardState writes the card's state and never clears the pill's hold",
+                     showCard.contains("tasks[idx].state = state") && !showCard.contains("heldPills[id] = nil"))
+        CT.checkTrue("the doc comment says a hold stays while a request still waits, not that nothing is held",
+                     !app.contains("nothing is held for it") && app.contains("showing a queued request never clears it"))
 
         CT.section("RequestQueue.swift is pure")
         CT.checkTrue("it imports only Foundation and starts nothing", queue.contains("import Foundation") && count("import ", in: queue) == 1
