@@ -395,7 +395,7 @@ function buildEmpty(actions: ViewActions): ViewHost {
 
 // ── Approval ──────────────────────────────────────────────────────────────────
 
-function buildApproval(actions: ViewActions): ViewHost {
+export function buildApproval(actions: ViewActions): ViewHost {
   const who = h("div");
   const code = h("div", { class: "code" });
   // The Sidekick's line (sub-project F1): one fixed grey sentence under the command, from the contract's `explain`.
@@ -410,10 +410,12 @@ function buildApproval(actions: ViewActions): ViewHost {
     if (guard.blocks(State.pendingApproval?.requestId ?? null, performance.now())) return;
     actions.decide(d);
   };
+  // The buttons are built once, so a focused one would answer the next card on Enter or Space: they drop the keyboard focus when the card changes or goes.
+  const dropFocus = () => { for (const b of row.children) (b as HTMLElement).blur(); };
   return {
     el,
     sync() {
-      guard.shown(State.pendingApproval?.requestId ?? null, performance.now());
+      if (guard.shown(State.pendingApproval?.requestId ?? null, performance.now())) dropFocus();
       clear(who);
       // The shown request's own pill, whatever is focused: a command must never show under another agent's name.
       const head = agentWho(State.tasks.find((t) => t.id === State.pendingApproval?.pillId) ?? null, "needs permission");
@@ -439,7 +441,7 @@ function buildApproval(actions: ViewActions): ViewHost {
       );
     },
     leave() {
-      guard.shown(null, performance.now());
+      if (guard.shown(null, performance.now())) dropFocus();
     },
   };
 }

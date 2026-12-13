@@ -8,7 +8,7 @@ import { withDisplayMode } from "./cat/display";
 import { Island } from "./island/island";
 import type { ButtonEvent } from "./island/outsideclick.ts";
 import { DesktopBrain } from "./island/desktop";
-import { handleHook, registerHookHandlers, takeHook, setDevForeground, type HookPayload } from "./island/hooks";
+import { handBackQueued, handleHook, registerHookHandlers, takeHook, setDevForeground, type HookPayload } from "./island/hooks";
 import { registerIntegrationHandlers, refreshConfigured } from "./island/integrations";
 import { Skew, sidekickEnv } from "./sidekick/appenv";
 import { Sidekick } from "./sidekick/controller.ts";
@@ -92,6 +92,7 @@ async function main() {
     if (State.paused === on) return;
     State.paused = on;
     void Bridge.setPaused(on);
+    if (on) handBackQueued(island);
   };
 
   await onEvent<string>("tray", (what) => {

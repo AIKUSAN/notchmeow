@@ -165,6 +165,13 @@ export function settleRequest(island: Island, requestId: string, reason: Request
   finishLeave(island, [requestId], State.requests.leave([requestId], reason));
 }
 
+/** Pause (main.ts): a paused island answers at once, so every request waiting behind the shown card goes back to the terminal now and can never pop it open. The shown card stays as it was. */
+export function handBackQueued(island: Island): void {
+  const ids = State.requests.entries.map((e) => e.id).filter((id) => id !== State.pendingApproval?.requestId);
+  for (const id of ids) void Bridge.approvalDecline(id);
+  finishLeave(island, ids, State.requests.leave(ids, "handedOff"));
+}
+
 /** Drops the requests whose time ran out before their timer could (a machine that slept). */
 function pruneRequests(island: Island) {
   const { removed, effects } = State.requests.prune(Date.now());

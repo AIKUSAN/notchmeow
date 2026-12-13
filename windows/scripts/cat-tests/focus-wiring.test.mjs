@@ -132,7 +132,7 @@ test("State holds the boot's foreground kind, the marks, and the dot rule for a 
 test("main.ts takes the boot's foreground kind, the import gains takeHook and setDevForeground, and the dev hook is added beside the old one", () => {
   assert.match(main, /if \(boot\) State\.foregroundKind = boot\.foreground;/);
   assert.match(main, /if \(boot\) State\.claudeApp = boot\.claudeApp;\s*if \(boot\) State\.foregroundKind = boot\.foreground;/);
-  assert.match(main, /import \{ handleHook, registerHookHandlers, takeHook, setDevForeground, type HookPayload \} from "\.\/island\/hooks";/);
+  assert.match(main, /import \{ handBackQueued, handleHook, registerHookHandlers, takeHook, setDevForeground, type HookPayload \} from "\.\/island\/hooks";/);
   assert.match(main, /hook: \(payload: HookPayload\) => handleHook\(island, payload\) \};/, "the DEV hook is unchanged");
   assert.match(main, /__nm\.sk = Hub\.sk;\s*if \(import\.meta\.env\.DEV\) Object\.assign\(\(window as unknown as \{ __nm: Record<string, unknown> \}\)\.__nm, \{ take: \(payload: HookPayload\) => takeHook\(island, payload\), foreground: setDevForeground \}\);/);
 });

@@ -25,7 +25,7 @@ globalThis.clearTimeout = (id) => (typeof id === "number" ? window.clearTimeout(
 let clock = 1_000_000;
 Date.now = () => clock;
 
-const { handleHook, settleRequest, takeHook } = await import("../../src/island/hooks.ts");
+const { handBackQueued, handleHook, settleRequest, takeHook } = await import("../../src/island/hooks.ts");
 const { State } = await import("../../src/core/state.ts");
 const { Bridge } = await import("../../src/core/bridge.ts");
 const { Sound } = await import("../../src/core/sound.ts");
@@ -63,6 +63,7 @@ State.projects.hook = (payload, waitIn) => { fed.push(payload.request_id ?? payl
 function reset() {
   for (const id of [...(State.requests?.entries ?? [])].map((e) => e.id)) settleRequest(island, id, "handedOff");
   State.chatApprovals.removeAll();
+  State.paused = false;
   State.pendingApproval = null;
   State.tasks = [];
   State.loadIntegrationTasks();
@@ -223,6 +224,32 @@ test("the same request id twice is one entry and one timer", () => {
   assert.equal(armed(), 1);
 });
 
+test("pause hands back every request waiting behind the shown card, so none can pop the paused island open", () => {
+  reset();
+  ask("r1", "s1", "alpha");
+  ask("r2", "s2", "beta", { agent_id: "kit" });
+  ask("r3", "s3", "gamma");
+  const over = [];
+  State.subagentApprovalOver = (c) => over.push(c?.agentId);
+  sent.length = 0;
+  State.paused = true;
+  State.mode = "hidden"; State.view = "overview";
+  handBackQueued(island);
+  delete State.subagentApprovalOver;
+  assert.deepEqual(sent, ["decline r2", "decline r3"]);
+  assert.deepEqual(queued(), ["r1"], "the shown card waits on as before");
+  assert.deepEqual([...State.approvalCards.keys()], ["r1"]);
+  assert.equal(armed(), 1, "their timers are cleared");
+  assert.deepEqual(over, ["kit", undefined], "their kittens stop waiting");
+  assert.deepEqual([card(), pill().name, pill().state, pill().pillBadge], ["r1", "alpha", "approval", "approval"]);
+  assert.deepEqual([State.mode, State.view], ["hidden", "overview"], "pausing opens nothing");
+  // Rust gives up on the shown card: there is no next one to show.
+  settleRequest(island, "r1", "handedOff");
+  assert.equal(card(), null);
+  assert.notEqual(State.view, "approval");
+  State.paused = false;
+});
+
 test("the order is the order of receipt, not of the foreground read's end", async () => {
   reset();
   takeHook(island, { hook_event_name: "PermissionRequest", request_id: "first", session_id: "s1", cwd: "/w/alpha", tool_name: "Bash" });
@@ -233,7 +260,7 @@ test("the order is the order of receipt, not of the foreground read's end", asyn
 
 // ── Source pins ───────────────────────────────────────────────────────────────
 
-const hooks = code("island/hooks.ts"), island_ts = code("island/island.ts"), views = code("views/views.ts");
+const hooks = code("island/hooks.ts"), island_ts = code("island/island.ts"), views = code("views/views.ts"), main = code("main.ts");
 const between = (text, from, to) => {
   const a = text.indexOf(from);
   assert.ok(a >= 0, `missing: ${from}`);
@@ -303,7 +330,13 @@ test("the approval card is named for the shown request's pill, never the focused
 
 test("the guard hears when the card is off screen: another view, or the island folded", () => {
   const view = between(views, "function buildApproval(", "function buildQuestion(");
-  assert.match(view, /leave\(\) \{\s*guard\.shown\(null, performance\.now\(\)\);\s*\},/);
+  assert.match(view, /leave\(\) \{\s*if \(guard\.shown\(null, performance\.now\(\)\)\) dropFocus\(\);\s*\},/);
   assert.match(view, /if \(guard\.blocks\(State\.pendingApproval\?\.requestId \?\? null, performance\.now\(\)\)\) return;\s*actions\.decide\(d\);/);
   assert.match(island_ts, /if \(on\) view\.sync\(\);\s*if \(!on \|\| !expanded\) view\.leave\?\.\(\);/);
+});
+
+test("pausing, and only pausing, hands the waiting requests back", () => {
+  const setPaused = between(main, "const setPaused = (on: boolean) => {", "\n  };");
+  assert.match(setPaused, /State\.paused = on;\s*void Bridge\.setPaused\(on\);\s*if \(on\) handBackQueued\(island\);/);
+  assert.equal(count(main, "State.paused = "), 1, "the one place the island pauses");
 });
