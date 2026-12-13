@@ -100,7 +100,11 @@ enum RequestQueueWiringTests {
         CT.check("the question handler's past-cap rule is pinned whole, tail included", count(capQuestion, in: hooks), 1)
         for (kind, start, end) in [("approval", permission, question), ("question", question, hooks.utf16.count)] {
             let handler = slice(hooks, from: start, to: end)
-            CT.check("\(kind): the cap is read once", count("\n        let pastCap = !state.requests.admits(.\(kind))\n", in: handler), 1)
+            CT.check("\(kind): the cap is read once",
+                     [count("\n        let pastCap = !state.requests.admits(.\(kind))\n", in: handler), count("let pastCap", in: handler)], [1, 1])
+            let pruneAt = at("\n        pruneRequests()", in: handler)
+            CT.checkTrue("\(kind): the run-out requests leave before anything reads the queue",
+                         pruneAt >= 0 && at(".requests", in: handler) > pruneAt && at("let pastCap", in: handler) > pruneAt)
             let guardAt = at("\n        guard !pastCap else {", in: handler)
             let body = slice(handler, from: guardAt, to: at("\n        }\n", in: handler, from: guardAt))
             CT.check("\(kind): past the cap the guard sends ask, closes the connection and returns",
@@ -125,6 +129,15 @@ enum RequestQueueWiringTests {
         CT.check("showCardState writes the card's state and does nothing else",
                  count("\n    func showCardState(id: String, state: BotState) {\n        guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }\n        tasks[idx].state = state\n    }\n", in: app), 1)
         CT.check("the holds are touched in their declaration, removeTask, updateTask, setFinalLine and releasePill only", count("heldPills", in: app), 5)
+        // Bare names, so no spelling of a call slips by: the .releasePill case's label and its one call are the only two mentions in HookServer.
+        let releaseCase = slice(hooks, from: releaseAt, to: at("case .ledgerAnswered:", in: hooks, from: releaseAt))
+        CT.check("a hold is released in apply's .releasePill case and nowhere else", [count("releasePill", in: releaseCase), count("releasePill", in: hooks)], [2, 2])
+        let applySide = slice(hooks, from: applyStart, to: at("private func settleRequests(", in: hooks))   // apply, nameFrontPill, showRequestNote
+            + ["private func setPillBadge(", "private func clearPillBadge(", "private func expandIfNeeded("]
+                .map { slice(hooks, from: at($0, in: hooks), to: at("\n    }\n", in: hooks, from: at($0, in: hooks))) }.joined()
+        CT.checkTrue("apply and its helpers were read", ["case .badge(let pill):", "private func nameFrontPill()", "pillBadge = badge", "pillBadge = nil", "func expandIfNeeded("].allSatisfy { applySide.contains($0) })
+        CT.check("and nothing apply runs drops or overwrites a hold another way",
+                 ["updateTask", "setFinalLine", "removeTask", "heldPills"].filter { applySide.contains($0) }, [String]())
 
         CT.section("RequestQueue.swift is pure")
         CT.checkTrue("it imports only Foundation and starts nothing", queue.contains("import Foundation") && count("import ", in: queue) == 1

@@ -192,10 +192,11 @@ enum ClaudeCodeWiringTests {
                              ("sendQuestionAnswers", "closeRequestLine(entry.id, sending: data.flatMap { String(data: $0, encoding: .utf8) })"),
                              ("sendQuestionAsk", ##"closeRequestLine(entry.id, sending: #"{"permissionDecision":"ask"}"#)"##)] {
             let own = body(of: name, in: hook).components(separatedBy: "\n    }\n").first ?? ""   // this function only, not what follows it
-            let sent = own.range(of: "\n        \(send)\n")
-            let left = own.range(of: "\n        leaveRequests([entry.id], reason: .answered)")
-            T.checkTrue("\(name) sends its line, then leaves the queue",
-                        sent != nil && left != nil && sent!.lowerBound < left!.lowerBound)
+            func mentions(_ name: String) -> Int { own.components(separatedBy: name).count - 1 }
+            T.checkTrue("\(name) sends its line, then leaves the queue, once, as its last line",
+                        own.contains("\n        \(send)\n") && mentions("closeRequestLine") == 1
+                            && mentions("leaveRequests") + mentions("expireRequest") + mentions("settleRequests") == 1
+                            && own.hasSuffix("\n        leaveRequests([entry.id], reason: .answered)"))
         }
         let back = body(of: "resurfaceChatApproval", in: hook)
         T.checkTrue("and never while the user's own approval or question is still waiting",
