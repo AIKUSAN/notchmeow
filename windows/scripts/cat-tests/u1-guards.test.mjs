@@ -62,19 +62,33 @@ test("the click guard ignores the first 600 ms of a new request and no more", ()
   const g = new ClickGuard();
   assert.equal(CLICK_GUARD_MS, 600);
   g.shown("req-1", 1000);
-  assert.equal(g.blocks(1000), true);
-  assert.equal(g.blocks(1599), true);
-  assert.equal(g.blocks(1600), false);
+  assert.equal(g.blocks("req-1", 1000), true);
+  assert.equal(g.blocks("req-1", 1599), true);
+  assert.equal(g.blocks("req-1", 1600), false);
   g.shown("req-1", 5000);          // the same request drawn again (every sync): the clock does not restart
-  assert.equal(g.blocks(5000), false);
+  assert.equal(g.blocks("req-1", 5000), false);
   g.shown("req-2", 6000);          // a different request starts it again
-  assert.equal(g.blocks(6300), true);
-  assert.equal(g.blocks(6600), false);
+  assert.equal(g.blocks("req-2", 6300), true);
+  assert.equal(g.blocks("req-2", 6600), false);
 });
 
-test("a guard that has seen no request blocks nothing once 600 ms of the page's life have passed", () => {
+test("the guard is shut until the card has been on screen: nothing seen, or a request whose card has not been drawn yet", () => {
   const g = new ClickGuard();
-  assert.equal(g.blocks(100_000), false);
+  assert.equal(g.blocks("req-1", 100_000), true);
+  assert.equal(g.blocks(null, 100_000), true);
+  g.shown("req-1", 100_000);
+  assert.equal(g.blocks("req-2", 200_000), true, "the queue's front has moved and the card has not been drawn again");
+  assert.equal(g.blocks(null, 200_000), true);
+});
+
+test("a card that left the screen waits again when it comes back", () => {
+  const g = new ClickGuard();
+  g.shown("req-1", 1000);
+  g.shown(null, 5000);             // another view, or the island folded
+  assert.equal(g.blocks("req-1", 9000), true);
+  g.shown("req-1", 9000);
+  assert.equal(g.blocks("req-1", 9599), true);
+  assert.equal(g.blocks("req-1", 9600), false);
 });
 
 test("the wiring: hooks.ts cancels the Stop timer on the next turn, and the approval buttons go through the guard", () => {
@@ -84,6 +98,6 @@ test("the wiring: hooks.ts cancels the Stop timer on the next turn, and the appr
   assert.match(hooks, /stopTimers\.arm\(/);
   const views = source("views/views.ts");
   assert.match(views, /new ClickGuard\(\)/);
-  assert.match(views, /guard\.blocks\(performance\.now\(\)\)/);
+  assert.match(views, /guard\.blocks\(State\.pendingApproval\?\.requestId \?\? null, performance\.now\(\)\)/);
   assert.match(views, /guard\.shown\(State\.pendingApproval\?\.requestId \?\? null, performance\.now\(\)\)/);
 });

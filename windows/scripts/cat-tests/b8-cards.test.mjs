@@ -25,6 +25,7 @@ test("Windows and Linux decline only a tagged agent's request, and an AskUserQue
 
 test("a click is recorded under the Sidekick's own key for a Claude app session", () => {
   assert.match(hooks, /\.\.\.\(fromClaudeApp \? \{ ledgerAgent: "agent_claude-desktop" \} : \{\}\),/);
-  assert.match(read("src/island/island.ts"), /Hub\.sk\?\.approvalAnswered\(req\.ledgerAgent \?\? req\.pillId, req\.sessionId\);/);
+  assert.match(read("src/island/island.ts"), /settleRequest\(this, req\.requestId, "answered"\);/);
+  assert.match(hooks, /case "ledgerAnswered":\s*if \(left\) Hub\.sk\?\.approvalAnswered\(left\.ledgerAgent \?\? left\.pillId, left\.sessionId\);/);
   assert.match(swift, /static func ledgerAgent\(rawAgent: String\) -> String\? \{ isDesktop\(rawAgent: rawAgent\) \? desktopPill : nil \}/, "the Mac files it the same way");
 });

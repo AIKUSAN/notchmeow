@@ -90,5 +90,5 @@ test("the dev server's fake-event path, for looking at the layout: window.__nm.h
   const main = source("main.ts");
   assert.match(main, /if \(import\.meta\.env\.DEV\) \(window as unknown as \{ __nm: unknown \}\)\.__nm = \{ island, State, hook: \(payload: HookPayload\) => handleHook\(island, payload\) \};/);
   assert.match(main, /if \(import\.meta\.env\.DEV\) \{\s*const mode = new URLSearchParams\(location\.search\)\.get\("display"\);\s*if \(mode\) State\.settings\.cat = withDisplayMode\(State\.settings\.cat, mode\);\s*\}/);
-  assert.match(source("island/hooks.ts"), /export function handleHook\(island: Island, payload: HookPayload, stepBack\?: FocusMark\)/);
+  assert.match(source("island/hooks.ts"), /export function handleHook\(island: Island, payload: HookPayload, stepBack\?: FocusMark, seq: number = nextSeq\(\)\)/);
 });

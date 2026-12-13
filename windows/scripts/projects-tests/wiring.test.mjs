@@ -7,7 +7,7 @@ import { code } from "./util.mjs";
 const hooks = code("island/hooks.ts"), main = code("main.ts"), state = code("core/state.ts");
 
 test("the feed is after a chat's own run is routed away, right after the Sidekick's, before any refusal", () => {
-  const feed = "  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));";
+  const feed = "  if (!handedBackPastCap) State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, null));";
   const at = hooks.indexOf(feed);
   assert.ok(at > 0 && hooks.indexOf("State.projects.hook(", at + feed.length) < 0, "once, and in code");
   assert.ok(hooks.indexOf('routeHook(payload, State.claudeSessions) === "chat"') < at);

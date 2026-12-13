@@ -53,7 +53,8 @@ test("the Windows and Linux lifetimes and cap are the fixture's", () => {
 });
 
 test("the approval lifetime is the one the Windows and Linux pending card uses", () => {
-  assert.match(hooks, /110_000/);
+  // The queue's own deadline is the configured lifetime, not a number of its own.
+  assert.match(hooks, /requestTimeouts\.set\(requestId, window\.setTimeout\(\(\) => settleRequest\(island, requestId, "timedOut"\), TAURI_REQUEST_CONFIG\.lifetimeMs\.approval\)\);/);
 });
 
 test("pendingVerdict is HookOrigin.pendingVerdict's body", () => {

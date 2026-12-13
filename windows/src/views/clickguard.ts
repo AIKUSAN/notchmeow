@@ -7,15 +7,16 @@ export class ClickGuard {
   private shownFor: string | null = null;
   private shownAt = 0;
 
-  /** Tells the guard which request the card shows now. A request it has not seen starts the 600 ms; the same request again changes nothing. */
+  /** Tells the guard which request's card is on screen now, null while none is (another view, the island folded), so that a card coming back waits again.
+   * A request it was not showing starts the 600 ms; the same request again changes nothing. */
   shown(requestId: string | null, now: number): void {
     if (requestId === this.shownFor) return;
     this.shownFor = requestId;
     this.shownAt = now;
   }
 
-  /** True while a click on the card's buttons must be ignored. */
-  blocks(now: number): boolean {
-    return now - this.shownAt < CLICK_GUARD_MS;
+  /** True while a click must be ignored: the request it would answer (the queue's front, which can move before the card is drawn again) has not been on screen for 600 ms. */
+  blocks(requestId: string | null, now: number): boolean {
+    return requestId === null || requestId !== this.shownFor || now - this.shownAt < CLICK_GUARD_MS;
   }
 }

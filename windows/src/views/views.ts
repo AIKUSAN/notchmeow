@@ -54,6 +54,8 @@ export interface ViewActions {
 export interface ViewHost {
   el: HTMLElement;
   sync(): void;
+  /** Called instead of, or after, `sync` while the view is not on screen: another view is on, or the island is folded. */
+  leave?(): void;
   /** Called when the view becomes active, for views with a text field. */
   focus?(): void;
   /** The chat's model is read again (the Settings window changed a preference, so the cloud line may change). */
@@ -402,10 +404,10 @@ function buildApproval(actions: ViewActions): ViewHost {
   const el = h("div", { class: "view" }, card("amber", stack(116, 16, who, code, why, row)));
   let rowKey = "";
   // The card opens under a pointer that was busy with something else: a click meant for the window underneath must not land on Allow or Deny. Clicks in the first
-  // 600 ms after a new request appears are ignored (the keys Y and N are not clicks).
+  // 600 ms each time a request's card comes to the front are ignored (the keys Y and N are not clicks).
   const guard = new ClickGuard();
   const guarded = (d: "allow" | "deny") => () => {
-    if (guard.blocks(performance.now())) return;
+    if (guard.blocks(State.pendingApproval?.requestId ?? null, performance.now())) return;
     actions.decide(d);
   };
   return {
@@ -413,7 +415,8 @@ function buildApproval(actions: ViewActions): ViewHost {
     sync() {
       guard.shown(State.pendingApproval?.requestId ?? null, performance.now());
       clear(who);
-      const head = agentWho(State.focusTask, "needs permission");
+      // The shown request's own pill, whatever is focused: a command must never show under another agent's name.
+      const head = agentWho(State.tasks.find((t) => t.id === State.pendingApproval?.pillId) ?? null, "needs permission");
       // The orange badge, at the trailing edge of the "who" row, on a high risk only.
       const badge = badgeText(State.pendingApproval?.risk);
       if (badge) head.append(h("span", { class: "sk-badge", text: badge }));
@@ -434,6 +437,9 @@ function buildApproval(actions: ViewActions): ViewHost {
         btn("Deny", "secondary", guarded("deny"), "N"),
         btn("Allow", "primary", guarded("allow"), "Y"),
       );
+    },
+    leave() {
+      guard.shown(null, performance.now());
     },
   };
 }

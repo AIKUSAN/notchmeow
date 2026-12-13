@@ -44,11 +44,11 @@ const MAX_PAYLOAD: usize = 1 << 20;
 
 /// What the island can say about a permission request.
 pub enum Reply {
-    /// The card is on screen and a human can act on it.
+    /// The request is on the island (on screen, or queued behind another card) and a human can act on it.
     Ack,
     /// A human clicked: `allow` or `deny`.
     Decision(String),
-    /// Nobody can act on it — paused, or another request already holds the card.
+    /// Nobody can act on it — paused, a stepped-back or tagged agent's request, the queue is full, or its session ended.
     Decline,
 }
 

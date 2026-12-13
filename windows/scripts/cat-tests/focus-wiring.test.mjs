@@ -53,13 +53,13 @@ test("takeHook hands its inputs to stepBackFor (the real read and wait, the pill
   assert.match(takeBody, /pillIdOf: pillIdForAgent,/);
   assert.match(takeBody, /\.then\(\(mark\) => \{/);
   assert.equal(takeBody.split("handleHook(").length - 1, 1, "one handleHook call in takeHook");
-  assert.match(takeBody, /handleHook\(island, payload, mark \?\? undefined\);/);
+  assert.match(takeBody, /handleHook\(island, payload, mark \?\? undefined, seq\);/);
   assert.doesNotMatch(takeBody, /setInterval|approvalDecision|\blog\b/);
   assert.doesNotMatch(takeBody, /island\./, "no function of the island is called here");
 });
 
 test("the matched call sits in try/catch: a failed step-back is declined by its non-empty request id, with one fixed sentence and nothing else", () => {
-  assert.match(takeBody, /try \{\s*handleHook\(island, payload, mark \?\? undefined\);\s*\} catch \(err\) \{/);
+  assert.match(takeBody, /try \{\s*handleHook\(island, payload, mark \?\? undefined, seq\);\s*\} catch \(err\) \{/);
   assert.match(takeBody, /if \(mark === null\) throw err;/, "an error of a request that was not stepped back goes on as it did");
   assert.match(takeBody, /if \(typeof payload\.request_id === "string" && payload\.request_id !== ""\) void Bridge\.approvalDecline\(payload\.request_id\);/);
   assert.match(takeBody, /console\.error\("\[notchmeow\] step-back handler failed"\);/);
@@ -92,14 +92,14 @@ test("setDevForeground is the dev server's only foreground branch: it stores the
 });
 
 test("handleHook takes the stepBack mark, ends the session's marks before the feed, records the mark, and feeds Projects with its host", () => {
-  assert.match(hooks, /export function handleHook\(island: Island, payload: HookPayload, stepBack\?: FocusMark\) \{/);
+  assert.match(hooks, /export function handleHook\(island: Island, payload: HookPayload, stepBack\?: FocusMark, seq: number = nextSeq\(\)\) \{/);
   assert.match(hooks, /State\.endFocusMarks\(focusSessionKey\(payload\), payload\.hook_event_name \?\? "", payload\.tool_name \?\? ""\);\s*if \(stepBack\) State\.recordFocusMark\(stepBack\);\s*Hub\.sk\?\.hook\(payload\);/);
   const chat = hooks.indexOf("handleChatHook(island, payload);");
   const end = hooks.indexOf("State.endFocusMarks(");
   assert.ok(chat > 0 && chat < end && end < hooks.indexOf("Hub.sk?.hook(payload);"), "after the chat's route, before the Sidekick's feed");
-  assert.equal(hooks.split("State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));").length - 1, 1, "the Projects feed, once, with the step-back's host or the card-less Claude App word");
-  assert.equal(hooks.split("  State.projects.hook(").length - 1, 1, "and no other spelling of the feed");
-  assert.ok(hooks.indexOf("  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));") > hooks.indexOf("  Hub.sk?.hook(payload);"), "after the Sidekick's feed");
+  assert.equal(hooks.split("if (!handedBackPastCap) State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, null));").length - 1, 1, "the Projects feed, once, with the step-back's host or the card-less Claude App word");
+  assert.equal(hooks.split(" State.projects.hook(").length - 1, 1, "and no other spelling of the feed");
+  assert.ok(hooks.indexOf("  if (!handedBackPastCap) State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, null));") > hooks.indexOf("  Hub.sk?.hook(payload);"), "after the Sidekick's feed");
 });
 
 test("the PermissionRequest case declines a stepped-back request first, with nothing shown, played, badged, pinned or stored", () => {

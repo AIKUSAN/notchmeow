@@ -61,8 +61,8 @@ test("a subagent's own approval: the request names its agent_id, and the kitten 
   assert.equal(State.kittenView("integration_claude", 7)[0].state, "working");
   const hooks = source("island/hooks.ts"), island = source("island/island.ts");
   assert.match(hooks, /\.\.\.\(typeof payload\.agent_id === "string" && payload\.agent_id \? \{ agentId: payload\.agent_id \} : \{\}\),/);
-  assert.match(hooks, /State\.subagentApprovalOver\(State\.pendingApproval\);\s*State\.pendingApproval = null;/, "the 108 s timeout");
-  assert.match(island, /State\.subagentApprovalOver\(req\);\s*State\.pendingApproval = null;/, "Allow and Deny");
+  assert.equal(hooks.split("State.subagentApprovalOver(card ?? null);").length - 1, 1, "every way a request leaves the queue");
+  assert.match(island, /settleRequest\(this, req\.requestId, "answered"\);/, "Allow and Deny");
 });
 
 test("the hook handlers feed the kittens before anything else changes, with the clock the lists use, and the relay's agent_id reaches them", () => {

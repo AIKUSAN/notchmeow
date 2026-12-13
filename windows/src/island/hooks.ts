@@ -6,7 +6,7 @@
 import { Bridge, IS_TAURI, onEvent } from "../core/bridge";
 import { routeHook } from "../core/claude.ts";
 import { Sound } from "../core/sound";
-import { State } from "../core/state";
+import { State, type ApprovalInfo } from "../core/state";
 import { toolState } from "../cat/base.ts";
 import { agentColor, agentPillName } from "../core/pills.ts";
 import { cardlessClaudeAppHost, isClaudeDesktopTag } from "../core/openagent.ts";
@@ -17,12 +17,15 @@ import { kittenEventOf } from "./subagents.ts";
 import { StopTimers } from "./stoptimers.ts";
 import { approvalTarget, lastPathComponent, stepLabel } from "../core/steps.ts";
 import { ExpiredIds } from "../core/expiredids.ts";
+import { TAURI_REQUEST_CONFIG, type RequestEffect, type RequestLeave } from "../core/requestqueue.ts";
 import type { Island } from "./island";
 
 const CLAUDE_ID = "integration_claude";
 
-/** Clears the approval card if no decision was made before the hook gave up. */
-let pendingTimeout: number | null = null;
+/** Each queued request's own 110 s (the hook gives up at 110 s): one one-shot per request, armed at arrival, never re-armed. */
+const requestTimeouts = new Map<string, number>();
+/** The project of each queued request, by request id: the Claude Code pill is named for the request whose card shows. Memory only. */
+const requestProjects = new Map<string, { name: string; cwd: string }>();
 
 /** The same for each request waiting on a chat's own card: after this the terminal has taken over. */
 const chatTimeouts = new Map<string, number>();
@@ -32,6 +35,10 @@ const stopTimers = new StopTimers();
 
 /** The requests Rust gave up on (`approval-expired`): a card for one of them, built after the expiry, would wait for a decision nobody can give (B8 fix round). */
 const expiredApprovals = new ExpiredIds();
+
+/** The queue's receipt order: stamped before anything is awaited. */
+let seqCounter = 0;
+function nextSeq(): number { seqCounter += 1; return seqCounter; }
 
 /** The part of a hook event the island reads (the relay forwards the whole JSON). */
 export interface HookPayload {
@@ -91,25 +98,77 @@ export function registerHookHandlers(island: Island) {
   void onEvent<string>("approval-expired", (requestId) => {
     // It can arrive before the card is built (takeHook waits for the foreground app first): the id is kept, so that card never shows.
     expiredApprovals.remember(requestId);
-    if (State.pendingApproval?.requestId !== requestId) return;
-    dropPendingCard(island);
+    if (State.requests.contains(requestId)) settleRequest(island, requestId, "handedOff");
   });
 }
 
-/** The waiting card goes with no decision: its 110 s ran out, or Rust stopped waiting for it (`approval-expired`). Its pill goes back to working. */
-function dropPendingCard(island: Island) {
-  if (pendingTimeout != null) window.clearTimeout(pendingTimeout);
-  pendingTimeout = null;
-  if (!State.pendingApproval) return;
-  State.subagentApprovalOver(State.pendingApproval);
-  State.pendingApproval = null;
-  State.isPinned = false;
-  island.dropPin();
-  State.updateTask(CLAUDE_ID, "working");
-  State.setPillBadge(CLAUDE_ID, null);
-  if (State.view === "approval") island.setView(State.defaultView());
-  resurfaceChatApproval(island);
+/** The only writer of `pendingApproval`: the oldest queued approval's card, and its project's name on the Claude Code pill. */
+function syncRequests() {
+  const front = State.requests.first("approval");
+  State.pendingApproval = front ? State.approvalCards.get(front.id) ?? null : null;
+  const project = front ? requestProjects.get(front.id) : undefined;
+  if (project) upsert(project.name, project.cwd);
+}
+
+/** What a queue change that took requests away does to the island and the pill. `left` is the card of the first request that left (the only one for a click). */
+function applyLeaveEffects(island: Island, effects: readonly RequestEffect[], left: ApprovalInfo | undefined) {
+  for (const effect of effects) {
+    switch (effect.do) {
+      case "releasePill":
+        State.updateTask(effect.pill, "working");
+        State.setPillBadge(effect.pill, null);
+        break;
+      case "ledgerAnswered":
+        if (left) Hub.sk?.approvalAnswered(left.ledgerAgent ?? left.pillId, left.sessionId);
+        break;
+      case "show":
+        // The next card comes to the front: held again, since folding the island since it arrived released the pin.
+        State.updateTask(CLAUDE_ID, "approval");
+        State.isPinned = true;
+        island.holdOpen();
+        island.setView("approval");
+        break;
+      // Nothing is left in the queue (Windows and Linux leave no note behind).
+      case "overview":
+      case "noteHandled":
+      case "noteStillWaiting":
+        State.isPinned = false;
+        island.dropPin();
+        if (State.view === "approval") island.setView(State.defaultView());
+        resurfaceChatApproval(island);
+        break;
+    }
+  }
+}
+
+/** Everything that follows requests leaving the queue, however they left: their timers, the card mirror, the screen, their kittens. */
+function finishLeave(island: Island, ids: readonly string[], effects: readonly RequestEffect[]) {
+  if (ids.length === 0) return;
+  const cards = ids.map((id) => State.approvalCards.get(id));
+  for (const id of ids) {
+    window.clearTimeout(requestTimeouts.get(id));
+    requestTimeouts.delete(id);
+  }
+  syncRequests();
+  applyLeaveEffects(island, effects, cards[0]);
+  for (const card of cards) State.subagentApprovalOver(card ?? null);
+  for (const id of ids) {
+    State.approvalCards.delete(id);
+    requestProjects.delete(id);
+  }
   State.notify();
+}
+
+/** One queued request leaves: the user's click, Rust's expiry, or its own 110 s. It decides nothing: a click's decision is sent by the caller. */
+export function settleRequest(island: Island, requestId: string, reason: RequestLeave): void {
+  if (!State.requests.contains(requestId)) return;
+  finishLeave(island, [requestId], State.requests.leave([requestId], reason));
+}
+
+/** Drops the requests whose time ran out before their timer could (a machine that slept). */
+function pruneRequests(island: Island) {
+  const { removed, effects } = State.requests.prune(Date.now());
+  finishLeave(island, removed, effects);
 }
 
 /** The pin was made by a chat's card (the island was not pinned before it): only such a pin is released with the card. */
@@ -144,7 +203,7 @@ function openChatForCard(island: Island) {
  * comes back, pinned and on screen, unless another approval of the user's is waiting. Never switches the view away from
  * the user's own waiting approval.
  */
-export function resurfaceChatApproval(island: Island) {
+function resurfaceChatApproval(island: Island) {
   if (!State.chatApprovals.front || State.pendingApproval) return;
   holdIslandForChatCard(island);
   openChatForCard(island);
@@ -240,6 +299,7 @@ function pillIdForAgent(nmAgent: unknown): string {
  * one call per event whatever stepBackFor decides.
  */
 export function takeHook(island: Island, payload: HookPayload): void {
+  const seq = nextSeq();
   void stepBackOrNone({
     kind: State.foregroundKind,
     enabled: focusEnabled(State.settings.focusAware),
@@ -254,7 +314,7 @@ export function takeHook(island: Island, payload: HookPayload): void {
     pillIdOf: pillIdForAgent,
   }).then((mark) => {
     try {
-      handleHook(island, payload, mark ?? undefined);
+      handleHook(island, payload, mark ?? undefined, seq);
     } catch (err) {
       // Not a step-back: the error goes on as it always did. A step-back the page could not finish is declined, so the terminal takes the request.
       if (mark === null) throw err;
@@ -268,7 +328,7 @@ export function takeHook(island: Island, payload: HookPayload): void {
  * Exported so that the dev server can feed it fake hook events (main.ts, `window.__nm`); the relay's events come through `takeHook`. A `stepBack` is the mark of a
  * request the session's own app answers (takeHook): it is declined in the PermissionRequest case, and it stays as the session's mark.
  */
-export function handleHook(island: Island, payload: HookPayload, stepBack?: FocusMark) {
+export function handleHook(island: Island, payload: HookPayload, stepBack?: FocusMark, seq: number = nextSeq()) {
   island.noteActivity("hook");
   if (State.paused) {
     // Silence here used to cost Claude Code nearly two minutes: the relay waited
@@ -287,14 +347,19 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
   // Focus awareness: the session's events end its marks, then a step-back's own mark is kept. Before the feed below, so the Sidekick reads the marks as they are now.
   State.endFocusMarks(focusSessionKey(payload), payload.hook_event_name ?? "", payload.tool_name ?? "");
   if (stepBack) State.recordFocusMark(stepBack);
-  // The Sidekick's ledger (sub-project F1) is fed here, before anything below can refuse the event: a request that the one card displaces, or that is declined for another
+  // The Sidekick's ledger (sub-project F1) is fed here, before anything below can refuse the event: a request that the full queue declines, or that is declined for another
   // agent, is still counted. It never throws and never waits.
   Hub.sk?.hook(payload);
   // Every hook event the island takes starts the tuck-away count again (the place of AppState.touchPill on the Mac).
   island.agentActivity();
-  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back or that the one-card rule declines still counts as waiting. Memory only.
-  // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn). A Claude app request that gets no card (AskUserQuestion, or another request's card is pending) is one too (B8).
-  State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));
+  // The Projects registry (sub-project P) is fed here too, for the same reason: a Claude App request that is stepped back still counts as waiting. Memory only.
+  // A step-back is a "Waiting in <host>" wait (P-tauri's waitIn). A Claude app request that gets no card (AskUserQuestion) is one too (B8).
+  // A Claude app request behind another card waits in the notch's queue (a card wait), so no pending id is passed. A request the queue would hand back past
+  // its cap is no wait at all: Projects never hears of it (B1, owner 2026-11-06). Expired requests leave first, so they do not count against the cap.
+  if (payload.hook_event_name === "PermissionRequest") pruneRequests(island);
+  const handedBackPastCap = payload.hook_event_name === "PermissionRequest" && !stepBack && (isClaudeDesktopTag(payload.nm_agent) || validateAgent(payload.nm_agent) === null)
+    && payload.tool_name !== "AskUserQuestion" && !(payload.request_id && expiredApprovals.has(payload.request_id)) && !State.requests.countsAsWait("approval");
+  if (!handedBackPastCap) State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, null));
 
   const name = payload.hook_event_name ?? "";
   const cwd = payload.cwd ?? "";
@@ -334,7 +399,8 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       // The project folder of the agent's session, as the Claude Code pill keeps its own: the Sidekick's drop on an agent's cat opens it. Memory only, never the ledger.
       const pill = State.tasks.find((x) => x.id === agentId);
       if (pill && cwd) pill.sessionCwd = cwd;
-    } else {
+    } else if (!State.requests.waiting(CLAUDE_ID, "approval")) {
+      // While a card waits, the pill keeps that card's project: the card is named after it.
       upsert(projectName, cwd);
     }
   };
@@ -428,8 +494,14 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       if (isExternalAgent) {
         State.removeTask(agentId);
       } else {
-        State.updateTask(agentId, "idle");
-        clearSession();
+        // This session's queued requests go with it (Rust still waits on them: declined). Another session's keep the pill.
+        const gone = State.requests.event("SessionEnd", payload.session_id ?? "", CLAUDE_ID, "", "");
+        for (const id of gone.resolved) void Bridge.approvalDecline(id);
+        finishLeave(island, gone.resolved, gone.effects);
+        if (!gone.pillHeld) {
+          State.updateTask(agentId, "idle");
+          clearSession();
+        }
       }
       break;
 
@@ -462,20 +534,17 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
       }
 
       const requestId = payload.request_id ?? "";
-      // One card, one request. A second one must never quietly replace the first
-      // — that would leave a human staring at request B while request A waits for
-      // a decision nobody can give. Hand it straight back to the terminal.
-      if (State.pendingApproval && State.pendingApproval.requestId !== requestId) {
+      if (State.requests.contains(requestId)) break;
+      // The queue is full: the newest is handed straight back to the terminal.
+      if (!State.requests.admits("approval")) {
         if (requestId) void Bridge.approvalDecline(requestId);
         break;
       }
-      upsert(projectName, cwd);
-      if (pendingTimeout != null) window.clearTimeout(pendingTimeout);
       const tool = payload.tool_name ?? "Tool";
       const input = payload.tool_input ?? {};
       // The Sidekick's grey line and risk badge (sub-project F1). It only labels: the card, its buttons and the 110 s limit are as they were.
       const why = Hub.sk?.explain(tool, input, cwd) ?? null;
-      State.pendingApproval = {
+      State.approvalCards.set(requestId, {
         requestId,
         sessionId: payload.session_id ?? "",
         pillId: agentId,
@@ -485,27 +554,35 @@ export function handleHook(island: Island, payload: HookPayload, stepBack?: Focu
         ...(why ? { target: why.target, risk: why.risk, line: why.line } : {}),
         // The Sidekick's ledger files a Claude app session under its tag's pill (sidekick-core agentIdOf): the click is recorded there (B8).
         ...(fromClaudeApp ? { ledgerAgent: "agent_claude-desktop" } : {}),
-      };
-      // The relay's short ack window closes in 800 ms; everything below this
-      // line is synchronous, so the card really is up by the time it lands.
+      });
+      requestProjects.set(requestId, { name: projectName, cwd });
+      const { effects } = State.requests.admit({ id: requestId, seq, kind: "approval", sessionId: payload.session_id ?? "", pillId: agentId, tool, inputKey: "", at: Date.now() });
+      // The relay's short ack window closes in 800 ms; everything here is synchronous, so the request is on the island, shown or queued, by the time it lands.
       if (requestId) void Bridge.approvalAck(requestId);
-      State.updateTask(CLAUDE_ID, "approval");
-      State.isPinned = true;
+      // NotchMeow answers within 108 s or not at all; after that the terminal has taken over and the card would be lying.
+      requestTimeouts.set(requestId, window.setTimeout(() => settleRequest(island, requestId, "timedOut"), TAURI_REQUEST_CONFIG.lifetimeMs.approval));
+      syncRequests();
       Sound.play("approval");
-      if (focused) {
-        island.alert("approval");
-      } else {
-        // Another agent holds the view, so the card would yank it away. The badge
-        // is the signal instead — but it has to be on screen for that to mean
-        // anything, hence the reveal. We just told the relay a human can act.
-        State.setPillBadge(CLAUDE_ID, "approval");
-        island.reveal();
+      for (const effect of effects) {
+        if (effect.do === "show") {
+          State.updateTask(CLAUDE_ID, "approval");
+          State.isPinned = true;
+          if (focused) {
+            island.alert("approval");
+          } else {
+            // Another agent holds the view, so the card would yank it away. The badge
+            // is the signal instead — but it has to be on screen for that to mean
+            // anything, hence the reveal. We just told the relay a human can act.
+            State.setPillBadge(CLAUDE_ID, "approval");
+            island.reveal();
+          }
+        } else if (effect.do === "badge") {
+          State.setPillBadge(effect.pill, "approval");
+          island.reveal();
+        }
       }
       // A high risk gives the cat the surprised emote, once (no new emote). If the desktop cat is out it flies to the notch for this request with that very emote already.
       if (why?.risk === "high" && !State.desktopNotchEmpty) island.emote("surprised");
-      // NotchMeow answers within 108 s or not at all; after that the terminal has
-      // taken over and the card would be lying.
-      pendingTimeout = window.setTimeout(() => dropPendingCard(island), 110_000);
       break;
     }
 
