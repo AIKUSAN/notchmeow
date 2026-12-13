@@ -618,13 +618,13 @@ final class AppState: ObservableObject {
     /// A card holds its pill's look: while an approval, or a question, waits on a pill, the states other sessions ask of it are recorded here (with the final line) and shown
     /// when the card closes (`releasePill`). Not published: tasks[] is what the views read.
     private var heldPills: [String: (state: BotState, finalLine: String?)] = [:]
-    /// The pill that owns the pending question (set by HookServer when the question arrives).
+    /// The pill that owns the shown question (set by HookServer.publishRequests).
     var questionPillId: String = ""
     var questionSessionId: String = ""
     /// The question card's link that hands the question back, set with the question (`HookOrigin.replyLink`): "Reply in terminal", or "Reply in Claude App" for a Claude app session (B8).
     var questionReplyLink: String = "Reply in terminal"
 
-    func cardWaiting(on id: String) -> Bool { pendingApproval?.pillId == id || (pendingQuestion != nil && questionPillId == id) }
+    func cardWaiting(on id: String) -> Bool { requests.waiting(onPill: id) }
 
     func updateTask(id: String, state: BotState) {
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }

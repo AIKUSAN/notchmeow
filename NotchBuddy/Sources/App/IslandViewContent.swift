@@ -688,8 +688,7 @@ struct QuestionView: View {
             }
         }
         .onAppear { resetQuestionState() }
-        .onChange(of: state.pendingQuestion) { _, _ in resetQuestionState() }
-        .onDisappear { HookServer.shared.releaseQuestionFD() }
+        .onChange(of: state.questionCardId) { _, _ in resetQuestionState() }
     }
 
     private func resetQuestionState() {
