@@ -164,3 +164,26 @@ enum HookOrigin {
     /// Whether a finished-to-idle timer may act when it fires: it is still the latest one scheduled for the pill (a later schedule supersedes it), and no card waits on the pill.
     static func finishedIdleApplies(captured: Int, latest: Int, cardWaiting: Bool) -> Bool { captured == latest && !cardWaiting }
 }
+
+/// What the pills hold while a card waits on them: the state other sessions ask of a pill, and its final line, shown when the pill's last card closes.
+/// Generic like the rules above. `AppState` keeps one and writes what it returns to tasks[].
+struct PillHolds<State> {
+    private var held: [String: (state: State, finalLine: String?)] = [:]
+
+    /// A state asked of a pill: returns what the pill shows now. While a card waits on it the asked state is held, else any hold is dropped.
+    mutating func ask(_ id: String, cardWaiting: Bool, requested: State, current: State, currentLine: String?) -> State {
+        if cardWaiting { held[id] = (requested, HookOrigin.heldLine(entryExists: held[id] != nil, held: held[id]?.finalLine, current: currentLine)) } else { held[id] = nil }
+        return HookOrigin.shownWhileCard(cardWaiting: cardWaiting, requested: requested, current: current)
+    }
+
+    /// Holds the line while a card waits on a pill with a held state. False: the caller writes it to the pill.
+    mutating func holdLine(_ id: String, cardWaiting: Bool, _ line: String?) -> Bool {
+        guard cardWaiting, held[id] != nil else { return false }
+        held[id]?.finalLine = line
+        return true
+    }
+
+    /// What was held for the pill, forgotten: its last card closed, or the pill went away.
+    @discardableResult
+    mutating func release(_ id: String) -> (state: State, finalLine: String?)? { held.removeValue(forKey: id) }
+}

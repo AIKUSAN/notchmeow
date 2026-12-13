@@ -182,14 +182,21 @@ enum ClaudeCodeWiringTests {
         // 3. After the user's own approval or question is resolved, a queued chat card comes back.
         // Every request leaves the queue through apply (its one screen and pill side), so apply brings the chat card back; the two senders end by leaving the queue.
         let applyText = body(of: "apply", in: hook)
-        let applyCall = applyText.range(of: "resurfaceChatApproval()")
-        let applyTail = applyCall.map { String(applyText[$0.upperBound...].prefix(40)) } ?? ""
-        let applyHead = applyCall.map { String(applyText[..<$0.lowerBound].suffix(40)) } ?? ""
-        T.checkTrue("apply brings a queued chat card back, only in a build that has the engine",
-                    applyCall != nil && applyTail.hasPrefix("\n                #endif") && applyHead.contains("#if !APPSTORE"))
-        T.checkTrue("sendApprovalDecision and sendQuestionAnswers each end by leaving the queue",
-                    body(of: "sendApprovalDecision", in: hook).contains("leaveRequests([entry.id], reason: .answered)")
-                        && body(of: "sendQuestionAnswers", in: hook).contains("leaveRequests([entry.id], reason: .answered)"))
+        let lastCardCase = applyText.components(separatedBy: "case .overview, .noteHandled, .noteStillWaiting:").dropFirst().first?
+            .components(separatedBy: "case .handBack:").first ?? ""
+        T.checkTrue("apply brings a queued chat card back once nothing is left in the queue, only in a build that has the engine",
+                    lastCardCase.contains("\n                #if !APPSTORE\n                resurfaceChatApproval()\n                #endif\n")
+                        && applyText.components(separatedBy: "resurfaceChatApproval()").count == 2)
+        // The line is written before the request leaves the queue: leaving first closes the connection with no answer.
+        for (name, send) in [("sendApprovalDecision", "closeRequestLine(entry.id, sending: json)"),
+                             ("sendQuestionAnswers", "closeRequestLine(entry.id, sending: data.flatMap { String(data: $0, encoding: .utf8) })"),
+                             ("sendQuestionAsk", ##"closeRequestLine(entry.id, sending: #"{"permissionDecision":"ask"}"#)"##)] {
+            let own = body(of: name, in: hook).components(separatedBy: "\n    }\n").first ?? ""   // this function only, not what follows it
+            let sent = own.range(of: "\n        \(send)\n")
+            let left = own.range(of: "\n        leaveRequests([entry.id], reason: .answered)")
+            T.checkTrue("\(name) sends its line, then leaves the queue",
+                        sent != nil && left != nil && sent!.lowerBound < left!.lowerBound)
+        }
         let back = body(of: "resurfaceChatApproval", in: hook)
         T.checkTrue("and never while the user's own approval or question is still waiting",
                     back.contains("state.pendingApproval == nil, state.pendingQuestion == nil"))

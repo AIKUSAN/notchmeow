@@ -151,6 +151,43 @@ enum RequestQueueTests {
         return diffs
     }
 
+    // MARK: - A pill's held state across two requests
+
+    /// The real queue and the real holds, played as `HookServer` and `AppState` play them: a request's arrival and its .show or .badge write the card's state on the
+    /// pill, another session's event goes through `PillHolds`, and .releasePill shows what was held.
+    @MainActor static func heldAcrossTwoRequests() {
+        CT.section("a second request on a pill keeps what another session asked while the first card was up (B1 + F11)")
+        var queue = RequestQueue()
+        var holds = PillHolds<String>()
+        var shown = "working", line: String? = nil
+        func play(_ effects: [RequestEffect]) {
+            for effect in effects {
+                switch effect {
+                case .show, .badge: shown = "approval"
+                case .releasePill(let pill):
+                    let held = holds.release(pill)
+                    shown = HookOrigin.shownAfterCard(held: held?.state, fallback: "working")
+                    if let held { line = held.finalLine }
+                default: break
+                }
+            }
+        }
+        func request(_ id: String, _ seq: UInt64) {
+            shown = "approval"   // at arrival, before the queue
+            play(queue.admit(RequestEntry(id: id, seq: seq, kind: .approval, sessionId: "a", pillId: "P", tool: "Bash", inputKey: id, at: 0)).effects)
+        }
+        request("a1", 1)
+        CT.check("another session's Stop passes the gate", queue.event(name: "Stop", sessionId: "b", pillId: "P", tool: "", inputKey: "").resolved, [])
+        shown = holds.ask("P", cardWaiting: queue.waiting(onPill: "P"), requested: "finished", current: shown, currentLine: line)
+        if !holds.holdLine("P", cardWaiting: queue.waiting(onPill: "P"), "done") { line = "done" }
+        CT.check("while the card waits, the pill keeps its look and the line is held", [shown, line ?? "no line"], ["approval", "no line"])
+        request("a2", 2)
+        play(queue.leave(["a1"], reason: .answered))
+        CT.check("the second request takes the screen", [queue.front?.id ?? "", shown], ["a2", "approval"])
+        play(queue.leave(["a2"], reason: .answered))
+        CT.check("the last card leaves and the pill shows what was held", [shown, line ?? "no line"], ["finished", "done"])
+    }
+
     // MARK: - The run
 
     @MainActor static func main() {
@@ -162,6 +199,8 @@ enum RequestQueueTests {
         for c in cases {
             CT.checkRows(text(c["name"]), replay(c))
         }
+
+        heldAcrossTwoRequests()
 
         CT.section("the Mac's constants")
         let mac = RequestConfig.mac

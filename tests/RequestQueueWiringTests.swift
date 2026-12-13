@@ -50,14 +50,19 @@ enum RequestQueueWiringTests {
         CT.check("the 115 s approval one-shot is armed once", count("DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in self?.expireRequest(id) }", in: hooks), 1)
         CT.check("the 120 s question one-shot is armed once", count("DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in self?.expireRequest(id) }", in: hooks), 1)
         let note = slice(hooks, from: at("private func showRequestNote(", in: hooks), to: at("private func settleRequests(", in: hooks))
-        CT.checkTrue("a note folds the island only when nothing waits",
-                     at("requests.isEmpty", in: note) > 0 && at("requests.isEmpty", in: note) < at(".islandCollapse", in: note))
-        CT.checkTrue("the shown request's project is put back on its pill at every show and badge (nameFrontPill)",
-                     count("nameFrontPill()", in: hooks) == 3 && hooks.contains("state.tasks[idx].name = project.name"))
-        CT.checkTrue("a request handed back past the cap is no Projects wait (the cap is read after the run-out requests leave)",
+        let fires = at("DispatchQueue.main.asyncAfter(deadline: .now() + 3) {", in: note)
+        let empty = at("\n            guard AppState.shared.requests.isEmpty else { return }", in: note)
+        CT.checkTrue("a note folds the island only when nothing waits when its 3 s are over",
+                     fires >= 0 && empty > fires && at(".islandCollapse", in: note) > empty)
+        let showAt = at("case .show(let id):", in: hooks, from: applyStart), badgeAt = at("case .badge(let pill):", in: hooks, from: showAt)
+        let releaseAt = at("case .releasePill(let pill):", in: hooks, from: badgeAt)
+        CT.check("a show puts the shown request's project back on its pill (nameFrontPill)", count("\n                nameFrontPill()\n", in: slice(hooks, from: showAt, to: badgeAt)), 1)
+        CT.check("and so does a badge", count("\n                nameFrontPill()\n", in: slice(hooks, from: badgeAt, to: releaseAt)), 1)
+        CT.checkTrue("which names the pill after the front request's project", hooks.contains("state.tasks[idx].name = project.name"))
+        CT.checkTrue("a request handed back past the cap is no Projects wait (the cap is read once, after the run-out requests leave)",
                      count("let handedBackPastCap = stepped == nil", in: hooks) == 2
                         && count("if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }", in: hooks) == 2
-                        && count("countsAsWait(", in: hooks) == 2
+                        && count("state.requests.admits(", in: hooks) == 2
                         && count("pruneRequests()   // the cap is read after the run-out requests leave", in: hooks) == 2)
 
         CT.section("QuestionView no longer releases on disappear, and each card's guard restarts for every card that comes to the front")
@@ -77,17 +82,32 @@ enum RequestQueueWiringTests {
         CT.section("the readers follow the queue (the front's kind and session)")
         CT.checkTrue("defaultView reads the queue's front", wc.contains("if let front = state.requests.front { return front.kind == .question ? .question : .approval }"))
         CT.checkTrue("goToAlert reads the queue's front", wc.contains("if let front = state.requests.front {\n                openWithKeyboard(front.kind == .question ? .question : .approval)"))
-        CT.checkTrue("the waiting nudge waits for any request card on screen", sidekick.contains("RequestQueue.cardOnScreen("))
+        CT.check("the waiting nudge waits for any request card on screen: the front's kind, the island open, on that card's view",
+                 [count("\n        env.ownCardShown = { let app = AppState.shared; return RequestQueue.cardOnScreen(front: app.requests.front?.kind, expanded: app.mode == .expanded, view: app.view == .approval ? \"approval\" : app.view == .question ? \"question\" : \"\") }\n", in: sidekick),
+                  count("env.ownCardShown = ", in: sidekick)], [1, 1])
+        let cardInFront = "\n        env.cardInFront = {\n            let app = AppState.shared\n            #if !APPSTORE\n            if app.chatApproval != nil { return \"approval\" }\n            #endif\n            return app.requests.front?.kind.rawValue\n        }\n"
+        CT.check("the Sidekick's waiting kind is the front request's, after a chat's approval",
+                 [count(cardInFront, in: sidekick), count("env.cardInFront = ", in: sidekick)], [1, 1])
         CT.checkTrue("the chat's approval card names the front's pill", target.contains("let cardSession = appState.requests.front.flatMap { $0.pillId == pillId ? $0.sessionId : nil }"))
         CT.checkTrue("Projects opens the front request's card, or brings the app forward", projects.contains("if let front = state.requests.front, ProjectsRegistry.same(front.sessionId, session) {"))
 
         CT.section("the lines the decisions turn on are pinned whole (fix round 1)")
         CT.check("the handled-or-still-waiting note is mapped once, pinned whole",
                  count("showRequestNote(HookOrigin.note(host: asked.host, stillWaiting: effect == .noteStillWaiting(pill: shown.pillId)), session: asked.sessionId)", in: hooks), 1)
-        let capPermission = "let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)\n            && (payload[\"tool_name\"] as? String) != \"AskUserQuestion\" && !state.requests.countsAsWait(.approval)"
-        let capQuestion = "let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) && !state.requests.countsAsWait(.question)"
+        let capPermission = "let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)\n            && (payload[\"tool_name\"] as? String) != \"AskUserQuestion\" && pastCap\n"
+        let capQuestion = "let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) && pastCap\n"
         CT.check("the permission handler's past-cap rule is pinned whole, tail included", count(capPermission, in: hooks), 1)
         CT.check("the question handler's past-cap rule is pinned whole, tail included", count(capQuestion, in: hooks), 1)
+        for (kind, start, end) in [("approval", permission, question), ("question", question, hooks.utf16.count)] {
+            let handler = slice(hooks, from: start, to: end)
+            CT.check("\(kind): the cap is read once", count("\n        let pastCap = !state.requests.admits(.\(kind))\n", in: handler), 1)
+            let guardAt = at("\n        guard !pastCap else {", in: handler)
+            let body = slice(handler, from: guardAt, to: at("\n        }\n", in: handler, from: guardAt))
+            CT.check("\(kind): past the cap the guard sends ask, closes the connection and returns",
+                     body.split(separator: "\n").dropFirst().map { $0.trimmingCharacters(in: .whitespaces) },
+                     ["Task.detached { [weak self] in", ##"self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)"##, "close(fd)", "}", "return"])
+            CT.checkTrue("\(kind): and it comes before the request is held", guardAt >= 0 && at("holdRequest(", in: handler) > guardAt)
+        }
         let settleAt = at("private func settleRequests(", in: hooks), leaveAt = at("private func leaveRequests(", in: hooks)
         let settleBody = slice(hooks, from: settleAt, to: leaveAt)
         CT.check("apply is called once, inside settleRequests, with the shown card and the cards that left",
@@ -101,11 +121,10 @@ enum RequestQueueWiringTests {
                         && !approvalCard.contains("state.focusTask"))
 
         CT.section("a queued request never clears a pill's held state (B1, the second request on a pill)")
-        let showCard = slice(app, from: at("func showCardState(id: String, state: BotState) {", in: app), to: at("/// The pill's final line", in: app))
-        CT.checkTrue("showCardState writes the card's state and never clears the pill's hold",
-                     showCard.contains("tasks[idx].state = state") && !showCard.contains("heldPills[id] = nil"))
-        CT.checkTrue("the doc comment says a hold stays while a request still waits, not that nothing is held",
-                     !app.contains("nothing is held for it") && app.contains("showing a queued request never clears it"))
+        // The hold rules run in RequestQueueTests and HookOriginTests (PillHolds); what no test can run is AppState's own showCardState.
+        CT.check("showCardState writes the card's state and does nothing else",
+                 count("\n    func showCardState(id: String, state: BotState) {\n        guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }\n        tasks[idx].state = state\n    }\n", in: app), 1)
+        CT.check("the holds are touched in their declaration, removeTask, updateTask, setFinalLine and releasePill only", count("heldPills", in: app), 5)
 
         CT.section("RequestQueue.swift is pure")
         CT.checkTrue("it imports only Foundation and starts nothing", queue.contains("import Foundation") && count("import ", in: queue) == 1

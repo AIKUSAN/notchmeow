@@ -72,7 +72,8 @@ enum FocusAwareWiringTests {
         CT.section("HookServer: the card's note is the mark's while the asking session has one")
         let dismiss = at("private func showRequestNote(", in: hs)
         CT.check("cardNote is called once", count("FocusAware.cardNote(note, mark:", in: hs), 1)
-        CT.checkTrue("and it is inside showRequestNote", dismiss >= 0 && at("FocusAware.cardNote(note, mark:", in: hs, from: dismiss) > dismiss)
+        let noteCall = at("FocusAware.cardNote(note, mark:", in: hs)
+        CT.checkTrue("and it is inside showRequestNote", dismiss >= 0 && noteCall > dismiss && noteCall < at("\n    }\n", in: hs, from: dismiss))
 
         CT.section("HookServer: the answer is still only \"ask\" and \"allow\" is unchanged")
         CT.check("permissionDecision allow appears exactly twice (pinned)", count("\"permissionDecision\":\"allow\"", in: hs), 2)
