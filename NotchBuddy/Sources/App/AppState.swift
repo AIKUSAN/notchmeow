@@ -418,6 +418,11 @@ final class AppState: ObservableObject {
     /// The card above the chat's field for a Fix or Rewrite (CompanionQuickRun, QuickResultCard): the running state, then the cleaned text. Memory only.
     @Published var quickResult: QuickResult? = nil
 
+    /// Every permission request and question waiting on the notch, in arrival order (B1 + F11, RequestQueue). HookServer is its only writer; the
+    /// two mirrors below are its oldest approval and its oldest question (HookServer.publishRequests).
+    @Published var requests = RequestQueue()
+    /// The shown question's request id ("" when none): the question card resets its picks when this changes, not when two questions merely look alike.
+    @Published var questionCardId: String = ""
     // Pending approval request from Claude Code hook
     @Published var pendingApproval: ApprovalInfo? = nil
 
