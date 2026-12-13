@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The permission card's 600 ms click guard: the pure rule (ApprovalClickGuard.swift). Its call sites in ApprovalView are pinned by scripts/test-u1-wiring.sh.
+# The request cards' 600 ms guard: the pure rules (ApprovalClickGuard.swift). Their call sites in ApprovalView and QuestionView are pinned by scripts/test-u1-wiring.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/notchmeow-approval-guard.XXXXXX")"

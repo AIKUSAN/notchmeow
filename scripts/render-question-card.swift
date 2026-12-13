@@ -36,7 +36,7 @@ struct RenderQuestionCard {
         let (islandW, islandH) = islandSize(mode: .expanded, view: .question)
         let island = ZStack(alignment: .topLeading) {
             Color.black
-            QuestionView(state: state).frame(width: Double(islandW) - 20, height: Double(islandH) - 62).offset(x: 10, y: 42)
+            QuestionView(state: state, front: true).frame(width: Double(islandW) - 20, height: Double(islandH) - 62).offset(x: 10, y: 42)
         }
         .frame(width: islandW, height: islandH, alignment: .topLeading)
         .foregroundColor(Color(hex: "#F5F6F8"))

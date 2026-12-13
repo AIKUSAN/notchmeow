@@ -112,8 +112,8 @@ The five failure modes most likely to reach a user. Each one has a pinned test i
    - Pinned by the case `same-session-pair-answer-first` (Task 1) and `RequestQueueWiringTests` "the guard restarts" (Task 5).
 2. **A question arrives while the pointer is over Allow.**
    - The approval is pushed aside, not answered.
-   - When the approval comes back, `ApprovalView` is rebuilt, so `readyToken` is nil and the 600 ms guard runs again.
-   - Pinned by the cases `question-pushes-approval-aside` and `approval-returns-after-question` (Task 1) and the wiring pin on `.task(id: approval?.token)` (Task 5).
+   - When the approval comes back, its 600 ms guard runs again. The island keeps every view built and fades the inactive ones, so `ApprovalView` is NOT rebuilt (amended 2026-12-13, Task 4 review): `IslandViewContent` passes each request card `front: state.view == .approval` / `.question`, and the guard's `.task(id:)` is keyed on the request and `front`, so it restarts each time the card comes to the front and its buttons stay shut while it is hidden. The question card gets the same guard on its answers (`ApprovalClickGuard.duration`), and its keys answer only while it is in front and past its guard.
+   - Pinned by the cases `question-pushes-approval-aside` and `approval-returns-after-question` (Task 1), the `ClickArm` checks of `tests/ApprovalClickGuardTests.swift`, and the wiring pins on `.task(id: arm.key(approval?.token, onScreen: front && state.mode == .expanded)) {` and `.task(id: arm.key(cardRequest, onScreen: front && state.mode == .expanded)) {` (`scripts/test-u1-wiring.sh`; Task 5).
 3. **A queued (not shown) request is answered in the terminal.**
    - Its connection closes, it leaves silently, and the card on screen stays.
    - Pinned by the case `queued-hangup-is-silent` (Task 1). In Task 4, the source's event handler calls `leaveRequests([id], reason: .handedOff)` keyed by id, not by fd.
@@ -675,7 +675,7 @@ and replace it with:
   - "the one-shots expire their own id": `count("self?.expireRequest(id)", in: hooks) == 2`, with `+ 115)` and `+ 120)` each once.
   - "a note folds the island only when nothing waits": in `showRequestNote`, the `.islandCollapse` post is preceded by `state.requests.isEmpty` / `AppState.shared.requests.isEmpty`.
   - "QuestionView no longer releases on disappear": `count("releaseQuestionFD", in: view) == 0`, and `view.contains(".onChange(of: state.questionCardId)")`.
-  - "the guard restarts for every card that comes to the front": `view.contains(".task(id: approval?.token) {")` and `view.contains("@State private var readyToken: UUID?")`.
+  - "the guard restarts for every card that comes to the front" (amended 2026-12-13: the old pin passed on the bug): `view.contains("ApprovalView(state: state, front: state.view == .approval)")`, `view.contains("QuestionView(state: state, front: state.view == .question)")`, `view.contains(".task(id: arm.key(approval?.token, onScreen: front && state.mode == .expanded)) {")`, `view.contains(".task(id: arm.key(cardRequest, onScreen: front && state.mode == .expanded)) {")`, `count(".onChange(of: onScreen) { _, shown in if !shown { arm.leave() } }", in: view) == 2`, `count("do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }", in: view) == 2`, `view.contains("onScreen && idx < 9 ? KeyboardShortcut(")`, `count(".keyboardShortcut(digitKey(idx))", in: view) == 3` and `!view.contains(".task(id: approval?.token)")`. `scripts/test-u1-wiring.sh` pins the same strings and the guard checks inside the handlers.
   - "defaultView reads the queue's front": `wc.contains("if let front = state.requests.front { return front.kind == .question ? .question : .approval }")`.
   - "the waiting nudge waits for any request card on screen": `sidekick.contains("RequestQueue.cardOnScreen(")`.
   - "RequestQueue.swift is pure": it imports only Foundation and has no `Timer`, `DispatchQueue`, `AppKit` or `SwiftUI`.
