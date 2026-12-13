@@ -81,6 +81,19 @@ enum RequestQueueWiringTests {
         CT.checkTrue("the chat's approval card names the front's pill", target.contains("let cardSession = appState.requests.front.flatMap { $0.pillId == pillId ? $0.sessionId : nil }"))
         CT.checkTrue("Projects opens the front request's card, or brings the app forward", projects.contains("if let front = state.requests.front, ProjectsRegistry.same(front.sessionId, session) {"))
 
+        CT.section("the lines the decisions turn on are pinned whole (fix round 1)")
+        CT.check("the handled-or-still-waiting note is mapped once, pinned whole",
+                 count("showRequestNote(HookOrigin.note(host: asked.host, stillWaiting: effect == .noteStillWaiting(pill: shown.pillId)), session: asked.sessionId)", in: hooks), 1)
+        let capPermission = "let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)\n            && (payload[\"tool_name\"] as? String) != \"AskUserQuestion\" && !state.requests.countsAsWait(.approval)"
+        let capQuestion = "let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) && !state.requests.countsAsWait(.question)"
+        CT.check("the permission handler's past-cap rule is pinned whole, tail included", count(capPermission, in: hooks), 1)
+        CT.check("the question handler's past-cap rule is pinned whole, tail included", count(capQuestion, in: hooks), 1)
+        let settleAt = at("private func settleRequests(", in: hooks), leaveAt = at("private func leaveRequests(", in: hooks)
+        let settleBody = slice(hooks, from: settleAt, to: leaveAt)
+        CT.check("apply is called once, inside settleRequests, with the shown card and the cards that left",
+                 count("apply(effects, shown: shown, left: left)", in: settleBody), 1)
+        CT.check("and nowhere else in HookServer", count("apply(effects, shown: shown, left: left)", in: hooks), 1)
+
         CT.section("the approval header names its own pill, never another project's (owner's ruling, 2026-11-06)")
         let approvalCard = slice(view, from: at("struct ApprovalView: View {", in: view), to: at("struct QuestionView: View {", in: view))
         CT.checkTrue("AgentWho takes the pill whose id is the approval's pillId, with no fallback to the focused pill",
