@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.1 — (date set at release)
+
+Mac: open the `.dmg` disk image, drag NotchMeow to Applications, then open it. macOS refuses it once, because it isn't notarized: open System Settings → Privacy & Security, click **Open Anyway** next to the NotchMeow message and confirm.
+
+Windows: download `NotchMeow-1.0.1-windows-portable.zip`, unzip it into a folder of your own, and run `notchmeow.exe`. Keep `notchmeow-hook.exe` in the same folder: Claude Code's hooks need it. If SmartScreen warns, click "More info", then "Run anyway".
+
+- Windows 10 and 11 now ship as a portable zip, with the 1.0.0 features that have a Windows version: Projects, the one chat, Settings, focus awareness and the tuck setting. The OpenAI plan, Plan usage and the music pill stay on the Mac.
+- Music view (Mac, GitHub build): an island card for Spotify or Apple Music with the cover, a time bar you can drag, shuffle, repeat and the app's volume. The note in the top bar opens it, and the island reopens on it while the music app runs. Spotify covers come from Spotify's image servers.
+- The music pill's card is the same new music card: the cover, the time bar, shuffle, repeat, the volume and "artist · album" (Mac, GitHub build).
+- Music on the Mac: VoiceOver reads and adjusts the time bar and the volume bar.
+- Music no longer needs the music pill: the Music view works without it. Its switch in Settings → Services → Music now reads "Also show music as a pill", and only with it on does music show as a pill and make the island peek (Mac, GitHub build).
+- Claude desktop app sessions now get the notch's permission card (Mac and Windows). On the Mac their questions get the question card too, with "Reply in Claude App" to answer there instead; on Windows they still wait in Projects.
+- A card's timeout now closes only its own card, never a newer one (Mac). A permission card goes away as soon as its request ends without a click, for example when you answer in the agent's own app (Windows and Linux).
+- Focus awareness (Mac): when a session finishes or stops on an error while its own app is in front, NotchMeow plays no sound and opens no card; the pill shows its finished or error badge instead.
+- The finished card names the agent that finished (Mac, Windows and Linux).
+- The island's own text fields no longer show the Writing Tools button (Mac).
+- Services: Stripe adds up one currency only, GitHub counts every page, and n8n never replays a past run (Mac; Stripe and GitHub on Windows and Linux too).
+- GitHub: when GitHub fails to answer, the stars count keeps its last value instead of dropping to 0 (Windows and Linux).
+- Hooks: NotchMeow installs and removes only its own entries in `~/.claude/settings.json`, and an entry that merely looks like ours is left alone (Mac).
+- The hook relay keeps listening after a failed connection (Mac and Windows), and no longer crashes when many connections arrive at once (Windows).
+- Chat: at Chat only and Read-only, web search and fetch stay off for the rest of a chat once a file has been dropped in it, a reopened chat included (Mac, Windows and Linux). A reopened chat that had a dropped file keeps using the AI you chose for file questions.
+- While the shelf half of the notch is showing, the Ask side keeps its cat and text in the left half (Mac, Windows and Linux).
+
 ## 1.0.0 (relaunch) — 2026-11-13
 
 Mac: open the `.dmg` disk image, drag NotchMeow to Applications, then open it. macOS refuses it once, because it isn't notarized: open System Settings → Privacy & Security, click **Open Anyway** next to the NotchMeow message and confirm.
@@ -11,7 +34,7 @@ Mac: open the `.dmg` disk image, drag NotchMeow to Applications, then open it. m
 - On the Mac, the music pill follows Spotify as well as Apple Music (GitHub build).
 - Saved keys: on the Mac, a save now writes in place, so a failed save can no longer lose a key from the Keychain.
 - The compact island no longer vanishes on its own a minute after the pointer leaves while a task runs. It stays up by default (Settings → General → Behavior → Tuck the island away: Never, or after 1, 5, 15 or 30 minutes with no agent working, waiting or open, and no hook event or alert in that time). Mac, Windows and Linux.
-- Claude Code chats from the Claude desktop app now show under the Claude Code pill (their permission requests get the notch's card, and on the Mac the question card too; while the Claude app is in front, its own prompt answers).
+- Claude Code chats from the Claude desktop app now show under the Claude Code pill (their permission prompts stay in the Claude app).
 - The hover glow stops at the island's top edge (the screen's edge) instead of running across the top.
 - Settings → Agents: after Install hooks → Confirm & write, the result now shows right under the buttons (✓ with the backup's file name, or the error in red) instead of only in the small bar at the window's bottom. NotchMeow also refuses to touch a `~/.claude/settings.json` it cannot read as JSON (it used to rebuild it from nothing and keep your other settings only in the backup), and a failed backup now stops the write.
 - Settings → Agents → Plan usage: Install relay now turns "Show in the notch" on once confirmed, the switch no longer looks on before anything is installed, and a line under the buttons says what the relay has heard ("Waiting for Claude Code…" or "Last update 14:02: 5-hour 43 %, weekly 10 %").

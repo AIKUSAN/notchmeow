@@ -65,13 +65,13 @@ The full design lives in [`docs/superpowers/specs/`](docs/superpowers/specs/).
 
 ## Install
 
-**macOS 15+:** download [`NotchMeow-1.0.0-mac.dmg`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.0/NotchMeow-1.0.0-mac.dmg) (or the [`.zip`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.0/NotchMeow-1.0.0-mac.zip)), then drag NotchMeow to Applications. The app is not notarized by Apple, so macOS refuses it the first time: open System Settings → Privacy & Security, click **Open Anyway** next to the NotchMeow message and confirm. Control-click → Open no longer gets past it on recent macOS. When you update, the Keychain asks once for each key NotchMeow has saved: answer **Always Allow** each time, because ad hoc builds change identity.
+**macOS 15+:** download [`NotchMeow-1.0.1-mac.dmg`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.1/NotchMeow-1.0.1-mac.dmg) (or the [`.zip`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.1/NotchMeow-1.0.1-mac.zip)), then drag NotchMeow to Applications. The app is not notarized by Apple, so macOS refuses it the first time: open System Settings → Privacy & Security, click **Open Anyway** next to the NotchMeow message and confirm. Control-click → Open no longer gets past it on recent macOS. When you update, the Keychain asks once for each key NotchMeow has saved: answer **Always Allow** each time, because ad hoc builds change identity.
 
-**Windows 10/11:** coming soon, in a 1.0 update. The Windows build is still being tested on real PCs, so it is not part of 1.0.0. Until then you can [build it from source](#build-from-source).
+**Windows 10/11:** download [`NotchMeow-1.0.1-windows-portable.zip`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.1/NotchMeow-1.0.1-windows-portable.zip), unzip it into a folder of your own, and run `notchmeow.exe` (keep `notchmeow-hook.exe` next to it). If SmartScreen warns, click **More info**, then **Run anyway**.
 
-**Linux:** download [the AppImage](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.0/NotchMeow-Linux-1.0.0-x86_64.AppImage) (make it executable with `chmod +x`, then run it) or [the `.deb`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.0/NotchMeow-Linux-1.0.0-amd64.deb) (`sudo apt install ./<file>.deb`).
+**Linux:** download [the AppImage](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.1/NotchMeow-Linux-1.0.1-x86_64.AppImage) (make it executable with `chmod +x`, then run it) or [the `.deb`](https://github.com/AIKUSAN/notchmeow/releases/download/v1.0.1/NotchMeow-Linux-1.0.1-amd64.deb) (`sudo apt install ./<file>.deb`).
 
-Every file is on the [1.0.0 release page](https://github.com/AIKUSAN/notchmeow/releases/tag/v1.0.0), which lists its SHA-256 checksums. No telemetry, no account.
+Every file is on the [1.0.1 release page](https://github.com/AIKUSAN/notchmeow/releases/tag/v1.0.1), which lists its SHA-256 checksums. No telemetry, no account.
 
 ### Build from source
 

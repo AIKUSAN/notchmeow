@@ -63,8 +63,8 @@ targets:
         CFBundleName: NotchMeow
         CFBundleDisplayName: NotchMeow
         CFBundleIdentifier: io.github.aikusan.notchmeow
-        CFBundleVersion: "11"
-        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "12"
+        CFBundleShortVersionString: "1.0.1"
         CFBundlePackageType: APPL
         LSUIElement: YES
         NSHighResolutionCapable: YES

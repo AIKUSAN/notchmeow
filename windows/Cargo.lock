@@ -2652,7 +2652,7 @@ dependencies = [
 
 [[package]]
 name = "notchmeow"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "getrandom 0.2.17",
  "gtk",
@@ -2679,7 +2679,7 @@ dependencies = [
 
 [[package]]
 name = "notchmeow-hook"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "libc",
  "serde_json",
