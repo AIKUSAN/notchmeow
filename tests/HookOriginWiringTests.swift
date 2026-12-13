@@ -40,11 +40,11 @@ enum HookOriginWiringTests {
         let gateStart = at("let gate = gateRequests(", in: hooks)
         let gateEnd = at("switch name {", in: hooks, from: gateStart)
         let gate = gateStart > 0 && gateEnd > gateStart ? String(hooks.utf16[hooks.utf16.index(hooks.utf16.startIndex, offsetBy: gateStart)..<hooks.utf16.index(hooks.utf16.startIndex, offsetBy: gateEnd)])! : ""
-        CT.checkTrue("processEvent holds the event on the queue's word, and the approval-held flag comes from the same call", !gate.isEmpty && gate.contains("if gate.hold { return }") && gate.contains("let approvalHeld = gate.pillHeld"))
+        CT.checkTrue("processEvent holds the event on the queue's word, and the approval-held flag comes from the same call", !gate.isEmpty && gate.contains("if gate.hold { return }") && gate.contains("approvalHeld = gate.pillHeld"))
         CT.check("the old swallow-everything line is gone", count("if !resolved { return }", in: hooks), 0)
         CT.check("only the hold returns in the gate", count("return", in: gate), 1)
         CT.checkTrue("another session's SessionEnd does not remove the pill under its approval", hooks.contains("            guard !approvalHeld else { break }   // another session ended: the pill stays, its approval is still waiting"))
-        CT.checkTrue("an alert does not replace the card in a compact island either", hooks.contains("state.requests.isEmpty) {"))
+        CT.checkTrue("an alert does not replace the card in a compact island either", hooks.contains("} else if isAlert && (view == .approval || view == .question || state.requests.isEmpty) {"))
 
         CT.section("the notes name the app the user is in; VS Code, Cursor and Codex read as they did")
         CT.check("the notes come from the rule, in one place", count("HookOrigin.note(", in: hooks), 1)

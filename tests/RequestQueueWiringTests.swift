@@ -66,7 +66,8 @@ enum RequestQueueWiringTests {
                         && count("pruneRequests()   // the cap is read after the run-out requests leave", in: hooks) == 2)
 
         CT.section("QuestionView no longer releases on disappear, and each card's guard restarts for every card that comes to the front")
-        CT.check("no release on disappear", count("releaseQuestionFD", in: view), 0)
+        // Folding the island unmounts the view, so an .onDisappear that answers would hand the question back: each sender is named once, by its click.
+        CT.check("the question card answers or hands back from its clicks only", [count("sendQuestionAsk", in: view), count("sendQuestionAnswers", in: view)], [1, 1])
         CT.checkTrue("the question card follows the questionCardId", view.contains(".onChange(of: state.questionCardId)"))
         CT.checkTrue("the permission card is told when it is in front", view.contains("ApprovalView(state: state, front: state.view == .approval)"))
         CT.checkTrue("the question card is told when it is in front", view.contains("QuestionView(state: state, front: state.view == .question)"))
@@ -138,6 +139,113 @@ enum RequestQueueWiringTests {
         CT.checkTrue("apply and its helpers were read", ["case .badge(let pill):", "private func nameFrontPill()", "pillBadge = badge", "pillBadge = nil", "func expandIfNeeded("].allSatisfy { applySide.contains($0) })
         CT.check("and nothing apply runs drops or overwrites a hold another way",
                  ["updateTask", "setFinalLine", "removeTask", "heldPills"].filter { applySide.contains($0) }, [String]())
+
+        // Whole blocks, read as code (SourceScan drops the comments).
+        let code = SourceScan.code(hooks), viewCode = SourceScan.code(view)
+        let approvalViewCode = slice(viewCode, from: at("struct ApprovalView: View {", in: viewCode), to: at("struct QuestionView: View {", in: viewCode))
+        let questionViewCode = slice(viewCode, from: at("struct QuestionView: View {", in: viewCode), to: at("struct ErrorView: View {", in: viewCode))
+
+        CT.section("a press held across a card change answers nothing: each card's buttons are new views for a new card")
+        CT.check("the permission buttons are keyed on the approval's token", count("\n                .id(approval?.token)\n                .allowsHitTesting(takesClicks)\n", in: approvalViewCode), 1)
+        CT.check("the question card's answers are keyed on the question card", count("\n                .id(state.questionCardId)\n                .allowsHitTesting(takesClicks)\n", in: questionViewCode), 1)
+
+        CT.section("the card on screen is the request a click answers")
+        CT.check("requests that left are unpublished before the screen moves", count("\n        publishRequests()\n        apply(effects, shown: shown, left: left)\n", in: code), 1)
+        CT.check("the approval mirror is the oldest approval", count("\n        if let entry = state.requests.first(.approval), case .approval(let info) = requestCards[entry.id] { approval = info }\n", in: code), 1)
+        CT.check("an approval is told apart by its token", count("\n        if state.pendingApproval?.token != approval?.token { state.pendingApproval = approval }\n", in: code), 1)
+        CT.check("the question mirror is the oldest question, told apart by its request id",
+                 [count("\n        let entry = state.requests.first(.question)\n        let questionId = entry?.id ?? \"\"\n        guard state.questionCardId != questionId else { return }\n", in: code),
+                  count(".onChange(of: state.questionCardId) { _, _ in resetQuestionState() }", in: viewCode)], [1, 1])
+        CT.check("a permission click answers the oldest approval, and each question click the oldest question",
+                 [count("\n        guard let entry = AppState.shared.requests.first(.approval) else { return }\n", in: code),
+                  count("\n        guard let entry = AppState.shared.requests.first(.question) else { return }\n", in: code)], [1, 2])
+        CT.check("the pill is named for the front request",
+                 count("\n        guard let front = state.requests.front, let project = requestProjects[front.id],\n", in: code), 1)
+        CT.check("each button sends its own decision", count(##"""
+
+        let json: String
+        switch decision {
+        case "allow":  json = #"{"permissionDecision":"allow"}"#
+        case "always": json = #"{"permissionDecision":"always"}"#
+        case "ask":    json = #"{"permissionDecision":"ask"}"#
+        default:       json = #"{"permissionDecision":"deny"}"#
+        }
+
+"""##, in: code), 1)
+
+        CT.section("a request that leaves answers or closes its connection, and a hang-up removes it")
+        CT.check("every id that left closes its line, with a line only for a question that timed out", count(##"""
+
+        for id in ids {
+            var line: String? = nil
+            switch left[id] {
+            case .approval(let info): resolveApprovalKitten(info)
+            case .question: if reason == .timedOut { line = #"{"permissionDecision":"ask"}"# }
+            case nil: break
+            }
+            closeRequestLine(id, sending: line)
+        }
+
+"""##, in: code), 1)
+        CT.check("a hang-up hands its request off, and the cancel handler closes the fd", count("""
+
+        source.setEventHandler { [weak self] in self?.leaveRequests([id], reason: .handedOff) }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+
+""", in: code), 1)
+        CT.check("a closed line is cancelled, after the write when there is one", count("""
+
+    private func closeRequestLine(_ id: String, sending text: String?) {
+        guard let line = requestLines.removeValue(forKey: id) else { return }
+        guard let text else { line.source.cancel(); return }
+        Task.detached { [weak self] in
+            self?.sendLine(fd: line.fd, text: text)
+            DispatchQueue.main.async { line.source.cancel() }
+        }
+    }
+
+""", in: code), 1)
+        CT.check("a deadline removes its request as timed out", count("\n    private func expireRequest(_ id: String) {\n        leaveRequests([id], reason: .timedOut)\n    }\n", in: code), 1)
+        CT.check("a removal keeps the reason of the ids it names", count("\n    private func leaveRequests(_ ids: [String], reason: RequestLeave) {\n        pruneRequests(except: ids)\n", in: code), 1)
+        CT.check("arrivals and the expiry read the clock in milliseconds, the unit of the lifetimes",
+                 [count("at: Date().timeIntervalSince1970 * 1000))", in: code), count("probe.prune(now: Date().timeIntervalSince1970 * 1000)", in: code)], [2, 1])
+
+        CT.section("a queued request reaches the screen")
+        CT.check("a show focuses, holds and opens the island", count("""
+
+            case .show(let id):
+                guard let entry = state.requests.entries.first(where: { $0.id == id }) else { continue }
+                if focusBeforeRequests == nil { focusBeforeRequests = state.focusId }
+                nameFrontPill()
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = entry.pillId }
+                state.showCardState(id: entry.pillId, state: entry.kind == .question ? .question : .approval)
+                state.isPinned = true
+                expandIfNeeded(to: entry.kind == .question ? .question : .approval)
+
+""", in: code), 1)
+        CT.check("both arrivals store the queue, publish its cards and apply its effects",
+                 count("\n        state.requests = queue\n        publishRequests()\n        apply(admitted.effects, shown: nil, left: [:])\n", in: code), 2)
+        CT.check("what a hook event resolves is stored, then settled", count("""
+
+        if !verdict.resolved.isEmpty {
+            state.requests = queue
+            settleRequests(verdict.resolved, shown: shown, effects: verdict.effects, reason: .handedOff)
+        }
+
+""", in: code), 1)
+        CT.check("an emptied queue releases the pin", count("\n            case .overview, .noteHandled, .noteStillWaiting:\n                state.isPinned = false\n", in: code), 1)
+        CT.check("with nothing queued the event gate does not run, nor serialize the input", count("""
+
+        var approvalHeld = false
+        if !state.requests.isEmpty {
+            let gate = gateRequests(name: name, sessionId: sessionId, pillId: agentId, tool: payload["tool_name"] as? String ?? "",
+                                    inputKey: Self.approvalInputKey(payload["tool_input"] as? [String: Any] ?? [:]))
+            if gate.hold { return }
+            approvalHeld = gate.pillHeld
+        }
+
+""", in: code), 1)
 
         CT.section("RequestQueue.swift is pure")
         CT.checkTrue("it imports only Foundation and starts nothing", queue.contains("import Foundation") && count("import ", in: queue) == 1

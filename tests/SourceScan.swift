@@ -3,7 +3,7 @@ import Foundation
 // Reading app source as text, for the pins no test program can compile the app's files for (P-mac, fix wave 2). A pin that reads a file through `code` cannot be
 // satisfied by a commented-out line: whole-line and trailing `//` comments and `/* */` blocks (which nest, as Swift's do) are removed, and a comment marker inside a
 // string literal ("://", a script embedded in a multi-line string, a raw `#"..."#` string, an interpolation) is kept as the text it is. Pure Foundation; compiled into
-// scripts/test-projects-wiring.sh and scripts/test-projects-registry.sh.
+// scripts/test-projects-wiring.sh, scripts/test-projects-registry.sh and scripts/test-request-queue-wiring.sh.
 enum SourceScan {
     /// `text` without its comments. A line that held only a comment is gone with its newline; a line that ends in one loses its trailing space too, so a pin that
     /// spans lines reads the code as if the comment had never been written. `balanced` is false when the text ends inside a string or an interpolation (a scanner

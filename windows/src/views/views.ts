@@ -404,7 +404,7 @@ export function buildApproval(actions: ViewActions): ViewHost {
   const el = h("div", { class: "view" }, card("amber", stack(116, 16, who, code, why, row)));
   let rowKey = "";
   // The card opens under a pointer that was busy with something else: a click meant for the window underneath must not land on Allow or Deny. Clicks in the first
-  // 600 ms each time a request's card comes to the front are ignored (the keys Y and N are not clicks).
+  // 600 ms each time a request's card comes to the front are ignored, and so is a click whose press began on another card. Y and N are labels only: no key is bound.
   const guard = new ClickGuard();
   const guarded = (d: "allow" | "deny") => () => {
     if (guard.blocks(State.pendingApproval?.requestId ?? null, performance.now())) return;
@@ -439,6 +439,7 @@ export function buildApproval(actions: ViewActions): ViewHost {
         btn("Deny", "secondary", guarded("deny"), "N"),
         btn("Allow", "primary", guarded("allow"), "Y"),
       );
+      for (const b of row.children) b.addEventListener("pointerdown", () => guard.press());
     },
     leave() {
       if (guard.shown(null, performance.now())) dropFocus();

@@ -81,3 +81,39 @@ test("a focused Allow or Deny never answers a card the focus was not put on; Tab
   view.sync();
   assert.equal(document.activeElement, null, "a card coming back drops the focus");
 });
+
+test("a press that started on one card's button never answers the next card, and blocks no more than that one click", () => {
+  const decided = [];
+  const view = buildApproval({ decide: (d) => decided.push(`${d} ${State.pendingApproval.requestId}`) });
+  const show = (requestId) => {
+    State.pendingApproval = { requestId, sessionId: "s", pillId: "integration_claude", tool: "Bash", command: "ls" };
+    view.sync();
+    now += 700;
+  };
+  const down = (b) => b.listeners.pointerdown?.();
+  show("a1");
+  const [deny, allow] = view.el.all("button");
+
+  // Held on card a1 until card b1 is in front and armed, then released.
+  down(allow); show("b1"); allow.click();
+  assert.deepEqual(decided, [], "Allow");
+  down(deny); show("b2"); deny.click();
+  assert.deepEqual(decided, [], "Deny");
+
+  // A fresh press and release on the card being looked at works.
+  down(allow); allow.click();
+  assert.deepEqual(decided, ["allow b2"]);
+
+  // Enter or Space has no pointerdown.
+  show("c1"); allow.focus(); press();
+  assert.deepEqual(decided, ["allow b2", "allow c1"]);
+
+  // Dragged away (no click): the next click after a card change is dropped, the one after it answers.
+  down(allow); show("d1"); allow.click(); allow.click();
+  assert.deepEqual(decided, ["allow b2", "allow c1", "allow d1"]);
+
+  // The press means the card drawn when it began, even if the queue's front had already moved and the card was not redrawn yet.
+  State.pendingApproval = { requestId: "e1", sessionId: "s", pillId: "integration_claude", tool: "Bash", command: "rm" };
+  down(allow); view.sync(); now += 700; allow.click();
+  assert.equal(decided.length, 3);
+});

@@ -127,11 +127,11 @@ function applyLeaveEffects(island: Island, effects: readonly RequestEffect[], le
         if (left) Hub.sk?.approvalAnswered(left.ledgerAgent ?? left.pillId, left.sessionId);
         break;
       case "show":
-        // The next card comes to the front: held again, since folding the island since it arrived released the pin.
+        // The next card comes to the front: held again, since folding the island since it arrived released the pin. As on arrival (`alert`), which also
+        // cancels a fold timer already running.
         State.updateTask(CLAUDE_ID, "approval");
         State.isPinned = true;
-        island.holdOpen();
-        island.setView("approval");
+        island.alert("approval");
         break;
       // Nothing is left in the queue (Windows and Linux leave no note behind).
       case "overview":

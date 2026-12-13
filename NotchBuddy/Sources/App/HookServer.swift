@@ -60,7 +60,9 @@ final class HookServer: @unchecked Sendable {
 
     // MARK: - Request queue
     // Every permission request and question waits in AppState.requests (RequestQueue); its connection and card are kept here under the same id.
-    // All of it runs on the main actor. Every closure captures the id, never the fd: a finished request's fd number is reused by the next connection.
+    // All of it runs on the main actor. A finished request's fd number is reused by the next connection, so closures that look a request up capture its id; only the
+    // cancel handler (the sole closer of a held line) and closeRequestLine's send use the fd, from a line already removed from requestLines, and the cancel runs
+    // after the write.
 
     /// An approval that a subagent asked for is over (answered, handed off or timed out): its kitten is back to work.
     @MainActor
@@ -513,10 +515,13 @@ final class HookServer: @unchecked Sendable {
 
         // Every request queued on this pill (RequestQueue.event): its own session's resolving event takes it off the queue, wherever it waits; its own other events wait
         // while an approval of that session is queued; another session's events are processed and leave the queue alone (`approvalHeld`).
-        let gate = gateRequests(name: name, sessionId: sessionId, pillId: agentId, tool: payload["tool_name"] as? String ?? "",
-                                inputKey: Self.approvalInputKey(payload["tool_input"] as? [String: Any] ?? [:]))
-        if gate.hold { return }
-        let approvalHeld = gate.pillHeld
+        var approvalHeld = false
+        if !state.requests.isEmpty {   // nothing queued: nothing to gate, and the input is not serialized
+            let gate = gateRequests(name: name, sessionId: sessionId, pillId: agentId, tool: payload["tool_name"] as? String ?? "",
+                                    inputKey: Self.approvalInputKey(payload["tool_input"] as? [String: Any] ?? [:]))
+            if gate.hold { return }
+            approvalHeld = gate.pillHeld
+        }
 
         switch name {
 

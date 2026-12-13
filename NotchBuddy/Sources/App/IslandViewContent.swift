@@ -499,6 +499,8 @@ struct ApprovalView: View {
                     }
                 }
                 // A click meant for the window underneath must not land on a button: they take clicks only once the guard has run.
+                // A new request gets new buttons, so a press held since the card before ends with them and answers nothing.
+                .id(approval?.token)
                 .allowsHitTesting(takesClicks)
             }
             .padding(.leading, 116)
@@ -696,6 +698,8 @@ struct QuestionView: View {
                         .opacity(canProceed ? 1 : 0.4)
                     }
                 }
+                // A new question card gets new answers: a press held since the card before answers nothing (an answer goes out as an allow).
+                .id(state.questionCardId)
                 .allowsHitTesting(takesClicks)
                 .padding(.leading, 116)
                 .padding(.trailing, 16)

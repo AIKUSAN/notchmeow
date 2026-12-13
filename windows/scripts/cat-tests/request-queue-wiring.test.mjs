@@ -139,6 +139,26 @@ test("a card that comes to the front on a folded island opens it and holds it", 
   assert.deepEqual([State.mode, State.view, State.isPinned, island.pinned], ["expanded", "approval", true, true]);
 });
 
+test("the next card cancels a fold timer that was already running, so the island never folds over it", async () => {
+  reset();
+  // The real alert, setView and holdOpen on a real fold state machine; only the drawing is left out.
+  const { Island } = await import("../../src/island/island.ts");
+  const { IslandStateMachine } = await import("../../src/island/fsm.ts");
+  const real = Object.assign(Object.create(Island.prototype), { fsm: new IslandStateMachine(), animateGeometry() {} });
+  ask("r1", "s1", "alpha");
+  ask("r2", "s2", "beta");
+  // Open and not pinned in the fold machine, the pointer gone: its fold timer runs.
+  State.mode = "expanded";
+  real.fsm.forceHome();
+  real.fsm.mouseLeft();
+  const fold = () => [...timers.values()].filter((t) => t.ms === real.fsm.homeToPetitDelay * 1000);
+  assert.equal(fold().length, 1, "the fold timer is armed");
+  settleRequest(real, "r1", "answered");
+  assert.equal(card(), "r2");
+  for (const t of fold()) t.fn();
+  assert.deepEqual([real.fsm.state, State.view], ["home", "approval"]);
+});
+
 test("a queued request's own timer removes it and decides nothing", () => {
   reset();
   ask("r1", "s1", "alpha");
@@ -403,6 +423,7 @@ test("a request handed back past the cap is no Projects wait, judged after the e
 
 test("the decide path settles, and releases no pin after settling: the settle does, and a chat card it brings back keeps its own", () => {
   const decide = between(island_ts, "decide: (d) => {", "toggleSound: () => {");
+  assert.match(decide, /const req = State\.pendingApproval;/);
   assert.match(decide, /void Bridge\.approvalDecision\(req\.requestId, d\);\s*settleRequest\(this, req\.requestId, "answered"\);/);
   assert.doesNotMatch(decide, /fsm\.pinned|resurfaceChatApproval|setView/);
 });

@@ -9,6 +9,9 @@ has()  { if grep -qF -- "$3" "$APP/$2"; then pass=$((pass + 1)); echo "✓ $1"; 
 hasnt(){ if grep -qF -- "$3" "$APP/$2"; then fail=$((fail + 1)); echo "✗ $1: [$3] must not be in $2"; else pass=$((pass + 1)); echo "✓ $1"; fi; }
 # $4 lines carry the text: for what both request cards must each do.
 times(){ n=$(grep -cF -- "$3" "$APP/$2" || true); if [ "$n" = "$4" ]; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: [$3] is on $n lines of $2, not $4"; fi; }
+# $3 is one whole line, or several in this order with nothing between them.
+line() { if grep -qxF -- "$3" "$APP/$2"; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: the line [$3] is not in $2"; fi; }
+block(){ if [[ "$(cat "$APP/$2")" == *"$3"* ]]; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: these lines are not in $2: [$3]"; fi; }
 
 # The crash fix (upstream d05f22b): the one-hour diff timer runs on the main queue, never on a global queue.
 has   "diff timer on the main queue"            AppState.swift "DispatchQueue.main.asyncAfter(deadline: .now() + 3600, execute: work)"
@@ -25,6 +28,14 @@ has   "each question of a card waits again"             $V "private var cardRequ
 hasnt "no guard keyed on the request alone"             $V ".task(id: approval?.token)"
 times "the guard's own duration, on both cards"         $V "do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }" 2
 times "the sleep arms the showing it was for"           $V "arm.arm(key)" 2
+line  "the permission card takes clicks only once armed" $V "    private var takesClicks: Bool { arm.takes(approval?.token, onScreen: onScreen) }"
+line  "the question card takes clicks only once armed"   $V "    private var takesClicks: Bool { arm.takes(cardRequest, onScreen: onScreen) }"
+ARMED='do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }
+            arm.arm(key)'
+block "the permission guard sleeps before it arms"      $V "guard let key = arm.key(approval?.token, onScreen: onScreen) else { return }
+            $ARMED"
+block "the question guard sleeps before it arms"        $V "guard let key = arm.key(cardRequest, onScreen: onScreen) else { return }
+            $ARMED"
 times "leaving the screen ends the showing"             $V ".onChange(of: onScreen) { _, shown in if !shown { arm.leave() } }" 2
 times "the buttons take clicks only after the guard"    $V ".allowsHitTesting(takesClicks)" 2
 times "one way to answer a permission"                  $V "HookServer.shared.sendApprovalDecision(" 1
