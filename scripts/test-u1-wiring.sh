@@ -21,6 +21,7 @@ has   "the question card is told when it is in front"   $V "QuestionView(state: 
 times "on screen means in front and expanded"           $V "private var onScreen: Bool { front && state.mode == .expanded }" 2
 has   "the permission guard is keyed on request and front" $V ".task(id: arm.key(approval?.token, onScreen: front && state.mode == .expanded)) {"
 has   "the question guard is keyed on request and front"   $V ".task(id: arm.key(cardRequest, onScreen: front && state.mode == .expanded)) {"
+has   "each question of a card waits again"             $V "private var cardRequest: String? { question == nil ? nil : ApprovalClickGuard.question(card: state.questionCardId, index: questionIndex) }"
 hasnt "no guard keyed on the request alone"             $V ".task(id: approval?.token)"
 times "the guard's own duration, on both cards"         $V "do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }" 2
 times "the sleep arms the showing it was for"           $V "arm.arm(key)" 2

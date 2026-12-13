@@ -540,7 +540,7 @@ struct QuestionView: View {
     @FocusState private var otherFieldFocused: Bool
 
     var question: AskQuestion? { state.pendingQuestion }
-    private var cardRequest: String? { question == nil ? nil : state.questionCardId }
+    private var cardRequest: String? { question == nil ? nil : ApprovalClickGuard.question(card: state.questionCardId, index: questionIndex) }
     private var onScreen: Bool { front && state.mode == .expanded }
     private var takesClicks: Bool { arm.takes(cardRequest, onScreen: onScreen) }
 

@@ -10,6 +10,9 @@ enum ApprovalClickGuard {
 
     /// The same, as a duration for `Task.sleep`.
     static var duration: Duration { .milliseconds(Int((window * 1000).rounded())) }
+
+    /// The request a question card guards: one question of one card, so each next question waits the guard out again.
+    static func question(card: String, index: Int) -> String { "\(card)#\(index)" }
 }
 
 /// Which showing of which request has waited the guard out. The island keeps every view built and only fades the inactive ones, so the wait counts from the moment a card is on screen, not from the moment it is made.

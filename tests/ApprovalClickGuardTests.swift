@@ -27,6 +27,11 @@ enum ApprovalClickGuardTests {
         ok(!arm.takes("A", onScreen: true), "a sleep that ends after the card left arms nothing")
         arm.arm(arm.key("A", onScreen: true)!)
         ok(arm.takes("A", onScreen: true), "the new showing arms in its turn")
+        var questions = ClickArm<String>()
+        let question0 = ApprovalClickGuard.question(card: "card", index: 0)
+        questions.arm(questions.key(question0, onScreen: true)!)
+        ok(questions.takes(question0, onScreen: true), "question 0 of a card takes once its guard has run")
+        ok(!questions.takes(ApprovalClickGuard.question(card: "card", index: 1), onScreen: true), "question 1 of the same card is not armed")
         print("Approval click guard: \(passed) checks passed")
     }
 }
