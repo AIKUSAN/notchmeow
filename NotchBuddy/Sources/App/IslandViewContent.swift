@@ -621,8 +621,9 @@ struct QuestionView: View {
                             .buttonStyle(.plain)
                             .foregroundColor(Color(hex: "#6B7079"))
                         }
-                        // The answers are also new for each step, so a held option never takes the next step's. Not the text above them.
+                        // The answers are also new for each step, so a held option never takes the next step's, and they swap with no fade. Not the text above them.
                         .id(cardRequest)
+                        .transition(.identity)
                     } else if item.hasDescriptions {
                         // Each option on its own row, its description under the label.
                         VStack(alignment: .leading, spacing: 6) {
@@ -661,6 +662,7 @@ struct QuestionView: View {
                             }
                         }
                         .id(cardRequest)
+                        .transition(.identity)
                     } else {
                         ChipFlowLayout(spacing: 6) {
                             ForEach(Array(item.options.enumerated()), id: \.offset) { idx, opt in
@@ -692,6 +694,7 @@ struct QuestionView: View {
                             }
                         }
                         .id(cardRequest)
+                        .transition(.identity)
                     }
                     // Send/Next — only for multi-select (and not while "Other…" field is open)
                     if isMulti && !curOther {
@@ -701,6 +704,7 @@ struct QuestionView: View {
                         .disabled(!canProceed)
                         .opacity(canProceed ? 1 : 0.4)
                         .id(cardRequest)
+                        .transition(.identity)
                     }
                 }
                 // A new question card gets new answers: a press held since the card before answers nothing (an answer goes out as an allow).
