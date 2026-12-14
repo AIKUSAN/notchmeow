@@ -10,7 +10,8 @@ export class ClickGuard {
   /** The request drawn when the pointer last went down on a button, until the next click; undefined with no press (Enter or Space). */
   private pressedOn: string | null | undefined;
 
-  press(): void { this.pressedOn = this.shownFor; }
+  /** A press inside the 600 ms means no request, so its click is ignored however late the release comes. */
+  press(now: number): void { this.pressedOn = now - this.shownAt < CLICK_GUARD_MS ? null : this.shownFor; }
 
   /** Tells the guard which request's card is on screen now, null while none is (another view, the island folded), so that a card coming back waits again.
    * A request it was not showing starts the 600 ms; the same request again changes nothing. True when what is on screen changed. */

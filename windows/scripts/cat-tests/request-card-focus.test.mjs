@@ -117,3 +117,18 @@ test("a press that started on one card's button never answers the next card, and
   down(allow); view.sync(); now += 700; allow.click();
   assert.equal(decided.length, 3);
 });
+
+test("a press that lands inside the 600 ms answers nothing, even released after them", () => {
+  const decided = [];
+  const view = buildApproval({ decide: (d) => decided.push(`${d} ${State.pendingApproval.requestId}`) });
+  State.pendingApproval = { requestId: "f1", sessionId: "s", pillId: "integration_claude", tool: "Bash", command: "ls" };
+  view.sync();
+  const [deny, allow] = view.el.all("button");
+  for (const b of [allow, deny]) {
+    State.pendingApproval.requestId += "x"; view.sync();
+    now += 599; b.listeners.pointerdown(); now += 200; b.click();
+    assert.deepEqual(decided, []);
+  }
+  now += 700; allow.listeners.pointerdown(); allow.click();
+  assert.deepEqual(decided, ["allow f1xx"], "a press on the armed card answers");
+});

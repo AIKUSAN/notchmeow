@@ -621,6 +621,8 @@ struct QuestionView: View {
                             .buttonStyle(.plain)
                             .foregroundColor(Color(hex: "#6B7079"))
                         }
+                        // The answers are also new for each step, so a held option never takes the next step's. Not the text above them.
+                        .id(cardRequest)
                     } else if item.hasDescriptions {
                         // Each option on its own row, its description under the label.
                         VStack(alignment: .leading, spacing: 6) {
@@ -658,6 +660,7 @@ struct QuestionView: View {
                                 if qi < showOther.count { showOther[qi] = true }
                             }
                         }
+                        .id(cardRequest)
                     } else {
                         ChipFlowLayout(spacing: 6) {
                             ForEach(Array(item.options.enumerated()), id: \.offset) { idx, opt in
@@ -688,6 +691,7 @@ struct QuestionView: View {
                                 if qi < showOther.count { showOther[qi] = true }
                             }
                         }
+                        .id(cardRequest)
                     }
                     // Send/Next — only for multi-select (and not while "Other…" field is open)
                     if isMulti && !curOther {
@@ -696,6 +700,7 @@ struct QuestionView: View {
                         }
                         .disabled(!canProceed)
                         .opacity(canProceed ? 1 : 0.4)
+                        .id(cardRequest)
                     }
                 }
                 // A new question card gets new answers: a press held since the card before answers nothing (an answer goes out as an allow).
@@ -722,6 +727,12 @@ struct QuestionView: View {
         onScreen && idx < 9 ? KeyboardShortcut(KeyEquivalent(Character(String(idx + 1))), modifiers: []) : nil
     }
 
+    /// A held key repeats, and a repeat answers nothing. `isARepeat` raises on an event that is not a key event, so the type is read first.
+    private var isKeyRepeat: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
+    }
+
     private func resetQuestionState() {
         questionIndex = 0
         let count = state.pendingQuestion?.questions.count ?? 0
@@ -731,6 +742,7 @@ struct QuestionView: View {
     }
 
     private func toggleSelection(qi: Int, label: String) {
+        guard !isKeyRepeat else { return }
         guard takesClicks, qi < selections.count else { return }
         if let i = selections[qi].firstIndex(of: label) {
             selections[qi].remove(at: i)
@@ -741,6 +753,7 @@ struct QuestionView: View {
 
     // Single-select: pick a label and immediately advance/send
     private func selectAndProceed(q: AskQuestion, qi: Int, label: String, isLast: Bool) {
+        guard !isKeyRepeat else { return }
         guard takesClicks, qi < selections.count else { return }
         selections[qi] = [label]
         if isLast { sendAnswers(q: q) } else { withAnimation { questionIndex = qi + 1 } }
@@ -748,12 +761,14 @@ struct QuestionView: View {
 
     // Multi-select Send/Next button
     private func proceedFromQuestion(q: AskQuestion, qi: Int, isLast: Bool) {
+        guard !isKeyRepeat else { return }
         guard takesClicks else { return }
         if isLast { sendAnswers(q: q) } else { withAnimation { questionIndex = qi + 1 } }
     }
 
     // "Other…" confirm
     private func commitOtherAndProceed(q: AskQuestion, qi: Int, isLast: Bool) {
+        guard !isKeyRepeat else { return }
         let text = qi < otherTexts.count ? otherTexts[qi] : ""
         guard takesClicks, !text.isEmpty else { return }
         if qi < selections.count { selections[qi] = [text] }

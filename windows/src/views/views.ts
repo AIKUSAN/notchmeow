@@ -439,7 +439,7 @@ export function buildApproval(actions: ViewActions): ViewHost {
         btn("Deny", "secondary", guarded("deny"), "N"),
         btn("Allow", "primary", guarded("allow"), "Y"),
       );
-      for (const b of row.children) b.addEventListener("pointerdown", () => guard.press());
+      for (const b of row.children) b.addEventListener("pointerdown", () => guard.press(performance.now()));
     },
     leave() {
       if (guard.shown(null, performance.now())) dropFocus();

@@ -149,6 +149,25 @@ enum RequestQueueWiringTests {
         CT.check("the permission buttons are keyed on the approval's token", count("\n                .id(approval?.token)\n                .allowsHitTesting(takesClicks)\n", in: approvalViewCode), 1)
         CT.check("the question card's answers are keyed on the question card", count("\n                .id(state.questionCardId)\n                .allowsHitTesting(takesClicks)\n", in: questionViewCode), 1)
 
+        // A held option must not answer the next step of its own card: each answer control is also keyed on the step, and only those (the text does not fade).
+        for (name, block) in [
+            ("the Other row", "\n                            .foregroundColor(Color(hex: \"#6B7079\"))\n                        }\n                        .id(cardRequest)\n                    } else if item.hasDescriptions {\n"),
+            ("the described options", "\n                                if qi < showOther.count { showOther[qi] = true }\n                            }\n                        }\n                        .id(cardRequest)\n                    } else {\n"),
+            ("the chips", "\n                                if qi < showOther.count { showOther[qi] = true }\n                            }\n                        }\n                        .id(cardRequest)\n                    }\n                    if isMulti && !curOther {\n"),
+            ("Send and Next", "\n                        .opacity(canProceed ? 1 : 0.4)\n                        .id(cardRequest)\n")] {
+            CT.check("\(name) is new for each step", count(block, in: questionViewCode), 1)
+        }
+        CT.check("and nothing else is keyed on the step", count(".id(cardRequest)", in: questionViewCode), 4)
+
+        // A held key repeats: a repeat answers nothing, in each of the four answer functions. `isARepeat` raises on a non-key event, so the type is read first.
+        CT.check("a repeat is a repeating key-down, the type read first",
+                 count("\n    private var isKeyRepeat: Bool {\n        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }\n        return event.isARepeat\n    }\n", in: questionViewCode), 1)
+        for name in ["toggleSelection", "selectAndProceed", "proceedFromQuestion", "commitOtherAndProceed"] {
+            let from = at("private func \(name)(", in: questionViewCode)
+            let body = slice(questionViewCode, from: from, to: at("\n    }\n", in: questionViewCode, from: from))
+            CT.check("\(name) ignores a repeat before it does anything", body.split(separator: "\n").dropFirst().first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "", "guard !isKeyRepeat else { return }")
+        }
+
         CT.section("the card on screen is the request a click answers")
         CT.check("requests that left are unpublished before the screen moves", count("\n        publishRequests()\n        apply(effects, shown: shown, left: left)\n", in: code), 1)
         CT.check("the approval mirror is the oldest approval", count("\n        if let entry = state.requests.first(.approval), case .approval(let info) = requestCards[entry.id] { approval = info }\n", in: code), 1)
