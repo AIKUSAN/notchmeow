@@ -542,10 +542,8 @@ final class IslandWindowController: NSWindowController {
             openWithKeyboard(.prompt)
 
         case .goToAlert:
-            if state.pendingApproval != nil {
-                openWithKeyboard(.approval)
-            } else if state.pendingQuestion != nil {
-                openWithKeyboard(.question)
+            if let front = state.requests.front {
+                openWithKeyboard(front.kind == .question ? .question : .approval)
             } else {
                 NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.annoyed)
                 SoundEngine.shared.play("error")
@@ -1215,7 +1213,7 @@ final class IslandWindowController: NSWindowController {
     // MARK: - Helpers
 
     func defaultView() -> IslandView {
-        if state.pendingApproval != nil { return .approval }
+        if let front = state.requests.front { return front.kind == .question ? .question : .approval }
         #if !APPSTORE
         // Folded on the Music view while an app still runs: reopen on it (owner's ruling, 2026-11-06). An open island is never moved (mode != .expanded).
         if state.view == .music && state.mode != .expanded, MusicViewRules.reopensOnMusicView(look: MusicController.shared.noteLook(playing: state.musicPlaying)) { return .music }

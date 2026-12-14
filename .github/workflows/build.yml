@@ -85,6 +85,9 @@ jobs:
       - name: Shelf contract (zone and shelf rules, fixtures, no drift)
         run: bash scripts/test-shelf-contract.sh
 
+      - name: "Request queue contract (B1 + F11: order, front, hang-up, expiry, session end, cap, fixtures, no drift)"
+        run: bash scripts/test-request-queue-contract.sh
+
       - name: Link contract (Noise vectors, pairing code, frames, flow, file names, fixtures, no drift)
         run: bash scripts/test-link-contract.sh
 
@@ -131,6 +134,9 @@ jobs:
         run: bash scripts/test-link-keychain.sh
         env:
           NM_SKIP_REAL_KEYCHAIN: "1"
+
+      - name: Request queue on the Mac (RequestQueue against tests/fixtures/requests/)
+        run: bash scripts/test-request-queue.sh
 
       - name: Shelf rules on the Mac (zoneAt, shelfClean, shelfAdd and the strict JSON reader against the fixtures)
         run: bash scripts/test-shelf-rules.sh
@@ -266,6 +272,9 @@ jobs:
 
       - name: Hook routing (VS Code and every terminal reach the Claude Code pill)
         run: bash scripts/test-hook-origin.sh
+
+      - name: Request queue wiring (HookServer, AppState, QuestionView, defaultView, Sidekick, Projects)
+        run: bash scripts/test-request-queue-wiring.sh
 
       - name: Hook routing wiring (source pins of HookServer, ApprovalInfo, AppState and the pill's tap)
         run: bash scripts/test-hook-origin-wiring.sh

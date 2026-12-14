@@ -38,159 +38,258 @@ final class HookServer: @unchecked Sendable {
     private var serverFD: Int32 = -1
     private let connectionLock = NSLock()
     private var connectionCount = 0
-    private var pendingApprovalFD: Int32 = -1         // held open while user decides
-    private var approvalFDSource: (any DispatchSourceRead)? = nil  // monitors pendingApprovalFD
-    private var pendingQuestionFD: Int32 = -1         // held open while user answers AskUserQuestion
-    private var questionRequestNo: UInt64 = 0         // one per question request: its 120 s timer checks it, since an fd number is reused by the next connection
-    private var questionFDSource: (any DispatchSourceRead)? = nil  // monitors pendingQuestionFD
-    private var focusBeforeQuestion: String? = nil    // saved focus to restore after question
+    private var requestLines: [String: HookRequestLine] = [:]     // per queued request id: its held connection (main actor)
+    private var requestCards: [String: HookRequestCard] = [:]     // per queued request id: what its card shows (main actor)
+    private var requestProjects: [String: (name: String, cwd: String)] = [:]   // per queued request id: the project its pill is named for (main actor)
+    private var requestSeq: UInt64 = 0                            // receipt number, guarded by connectionLock
+    private var focusBeforeRequests: String? = nil    // saved focus to restore once no request is left
     private var activeSessionId: String? = nil        // current Claude Code session
-    private var focusBeforeApproval: String? = nil    // saved focus to restore after approval
 
     private init() {}
 
-    // MARK: - Approval fd helpers
+    /// The hook's connection for one queued request, and what watches it. The source's cancel handler closes the fd.
+    private struct HookRequestLine: @unchecked Sendable {
+        let fd: Int32
+        let source: any DispatchSourceRead
+    }
 
-    /// An approval that a subagent asked for is over (answered, dismissed or displaced): its kitten is back to work.
+    private enum HookRequestCard {
+        case approval(ApprovalInfo)
+        case question(AskQuestion, replyLink: String)
+    }
+
+    // MARK: - Request queue
+    // Every permission request and question waits in AppState.requests (RequestQueue); its connection and card are kept here under the same id.
+    // All of it runs on the main actor. A finished request's fd number is reused by the next connection, so closures that look a request up capture its id; only the
+    // cancel handler (the sole closer of a held line) and closeRequestLine's send use the fd, from a line already removed from requestLines, and the cancel runs
+    // after the write.
+
+    /// An approval that a subagent asked for is over (answered, handed off or timed out): its kitten is back to work.
     @MainActor
     private func resolveApprovalKitten(_ info: ApprovalInfo?) {
         guard let info, let subagent = info.subagentId else { return }
         AppState.shared.kittenEvent(info.pillId, CatKittenHooks.resolved(subagentId: subagent, now: CACurrentMediaTime() * 1000))
     }
 
-    @MainActor
-    private func cancelApprovalFDSource() {
-        approvalFDSource?.cancel()
-        approvalFDSource = nil
+    /// The receipt order of a permission request or a question, taken on the client's thread before the hop to the main actor.
+    nonisolated private func nextRequestSeq() -> UInt64 {
+        connectionLock.lock(); defer { connectionLock.unlock() }
+        requestSeq += 1
+        return requestSeq
     }
 
-    /// Cancels the approval fd source (which closes the fd via its cancel handler), shows a
-    /// 3-second note, clears approval state, then collapses the island.
+    /// Holds a queued request's connection open and watches it: a hang-up takes it off the queue.
     @MainActor
-    private func dismissApprovalCard(note: String) {
-        // cancelApprovalFDSource() triggers the cancel handler which closes the fd.
-        // Never close the fd here directly — Apple requires it to happen in the cancel handler.
-        cancelApprovalFDSource()
-        pendingApprovalFD = -1
+    private func holdRequest(_ id: String, fd: Int32, card: HookRequestCard, project: (name: String, cwd: String)) {
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        source.setEventHandler { [weak self] in self?.leaveRequests([id], reason: .handedOff) }
+        source.setCancelHandler { close(fd) }   // the only place the fd is closed
+        source.resume()
+        requestLines[id] = HookRequestLine(fd: fd, source: source)
+        requestCards[id] = card
+        requestProjects[id] = project
+    }
+
+    /// Takes a request's connection, writes `text` on it, then cancels its source (the cancel handler closes the fd). Whoever takes the line is the only one
+    /// to cancel it, and the cancel is chained after the write: a closed fd's number can already be another waiting hook's. nil: no line is sent.
+    @MainActor
+    private func closeRequestLine(_ id: String, sending text: String?) {
+        guard let line = requestLines.removeValue(forKey: id) else { return }
+        guard let text else { line.source.cancel(); return }
+        Task.detached { [weak self] in
+            self?.sendLine(fd: line.fd, text: text)
+            DispatchQueue.main.async { line.source.cancel() }
+        }
+    }
+
+    /// The only writer of the card mirrors: the oldest approval's card and the oldest question's. A write happens only on a real change, so their `didSet`
+    /// and the views' `onChange` fire only then. An approval is told apart by its token, a question by its request id.
+    @MainActor
+    private func publishRequests() {
         let state = AppState.shared
-        let pillId = state.pendingApproval?.pillId ?? "integration_claude"
-        let askedSession = state.pendingApproval?.sessionId
-        resolveApprovalKitten(state.pendingApproval)
-        state.pendingApproval = nil
-        state.isPinned = false
-        let shown = state.releasePill(id: pillId, fallback: .working)   // the latest state another session asked while the card was up, else working
-        if shown == .finished { scheduleFinishedIdle(agentId: pillId, external: false) }   // an approval is never an external agent's
-        clearPillBadge(id: pillId)
-        // Restore focus to the pill that was focused before the approval card appeared.
-        if let prev = focusBeforeApproval {
-            focusBeforeApproval = nil
-            if state.focusId == pillId, state.tasks.contains(where: { $0.id == prev }) {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = prev }
+        var approval: ApprovalInfo? = nil
+        if let entry = state.requests.first(.approval), case .approval(let info) = requestCards[entry.id] { approval = info }
+        if state.pendingApproval?.token != approval?.token { state.pendingApproval = approval }
+
+        let entry = state.requests.first(.question)
+        let questionId = entry?.id ?? ""
+        guard state.questionCardId != questionId else { return }
+        if let entry, case .question(let parsed, let replyLink) = requestCards[entry.id] {
+            state.questionPillId = entry.pillId
+            state.questionReplyLink = replyLink
+            state.questionSessionId = entry.sessionId
+            state.pendingQuestion = parsed
+        } else {
+            state.pendingQuestion = nil
+        }
+        state.questionCardId = questionId
+    }
+
+    /// The screen and pill side of a queue change (RequestEffect). `shown` is the request whose card had the screen before it; `left` the cards that just left.
+    @MainActor
+    private func apply(_ effects: [RequestEffect], shown: RequestEntry?, left: [String: HookRequestCard]) {
+        let state = AppState.shared
+        for effect in effects {
+            switch effect {
+            case .show(let id):
+                guard let entry = state.requests.entries.first(where: { $0.id == id }) else { continue }
+                if focusBeforeRequests == nil { focusBeforeRequests = state.focusId }
+                nameFrontPill()
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = entry.pillId }
+                state.showCardState(id: entry.pillId, state: entry.kind == .question ? .question : .approval)
+                state.isPinned = true
+                expandIfNeeded(to: entry.kind == .question ? .question : .approval)
+
+            case .badge(let pill):
+                setPillBadge(id: pill, badge: .approval)
+                state.showCardState(id: pill, state: state.requests.waiting(onPill: pill, kind: .question) ? .question : .approval)
+                nameFrontPill()
+
+            case .releasePill(let pill):
+                let after = state.releasePill(id: pill, fallback: .working)   // the latest state another session asked while the card was up, else working
+                if after == .finished { scheduleFinishedIdle(agentId: pill, external: false) }   // a request's pill is never an external agent's
+                clearPillBadge(id: pill)
+
+            case .ledgerAnswered:   // the user's click, for the ledger, under the ledger's own key
+                for case .approval(let asked) in left.values {
+                    Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId)
+                }
+
+            case .overview, .noteHandled, .noteStillWaiting:   // nothing is left in the queue
+                state.isPinned = false
+                // Restore focus to the pill that was focused before the first card appeared.
+                if let prev = focusBeforeRequests {
+                    focusBeforeRequests = nil
+                    if state.focusId == shown?.pillId, state.tasks.contains(where: { $0.id == prev }) {
+                        withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = prev }
+                    }
+                }
+                if effect == .overview {
+                    state.view = state.tasks.isEmpty ? .empty : .overview
+                } else if let shown, case .approval(let asked) = left[shown.id] {
+                    showRequestNote(HookOrigin.note(host: asked.host, stillWaiting: effect == .noteStillWaiting(pill: shown.pillId)), session: asked.sessionId)
+                }
+                #if !APPSTORE
+                resurfaceChatApproval()
+                #endif
+
+            case .handBack:
+                break   // only `admit` returns it, and each handler asks `admits` first
             }
         }
-        state.noteMessage = FocusAware.cardNote(note, mark: askedSession.flatMap { state.focusMarks.forSession($0, now: FocusAwareApp.now()) })
+    }
+
+    /// The approval card's header is its pill's name, and a request that only queued has just renamed that pill at its arrival: the pill reads as the shown
+    /// request's project again, so a command is never allowed under another project's name.
+    @MainActor
+    private func nameFrontPill() {
+        let state = AppState.shared
+        guard let front = state.requests.front, let project = requestProjects[front.id],
+              let idx = state.tasks.firstIndex(where: { $0.id == front.pillId }) else { return }
+        state.tasks[idx].name = project.name
+        if !project.cwd.isEmpty { state.tasks[idx].sessionCwd = project.cwd }
+    }
+
+    /// The 3-second note an approval leaves behind when nothing else waits (`HookOrigin.note`), then the island folds.
+    @MainActor
+    private func showRequestNote(_ note: String, session: String) {
+        let state = AppState.shared
+        state.noteMessage = FocusAware.cardNote(note, mark: state.focusMarks.forSession(session, now: FocusAwareApp.now()))
         state.view = .note
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            guard AppState.shared.requests.isEmpty else { return }   // a request that arrived meanwhile keeps the island
             NotificationCenter.default.post(name: .islandCollapse, object: nil)
         }
-        #if !APPSTORE
-        resurfaceChatApproval()
-        #endif
     }
 
-    // MARK: - Question fd helpers
-
+    /// What follows any removal from the queue (a click, a hang-up, an expiry or a hook event), with the queue already updated: the mirrors, the screen,
+    /// the kittens, and any connection still held (a click has already taken its own, to send the answer).
     @MainActor
-    private func cancelQuestionFDSource() {
-        questionFDSource?.cancel()
-        questionFDSource = nil
+    private func settleRequests(_ ids: [String], shown: RequestEntry?, effects: [RequestEffect], reason: RequestLeave) {
+        let left = requestCards.filter { ids.contains($0.key) }
+        for id in ids {
+            requestCards[id] = nil
+            requestProjects[id] = nil
+        }
+        publishRequests()
+        apply(effects, shown: shown, left: left)
+        for id in ids {
+            var line: String? = nil   // no decision: the closed connection is the answer
+            switch left[id] {
+            case .approval(let info): resolveApprovalKitten(info)
+            // A question that ran out of time is handed back to the terminal; one its session moved on from gets no line.
+            case .question: if reason == .timedOut { line = #"{"permissionDecision":"ask"}"# }
+            case nil: break
+            }
+            closeRequestLine(id, sending: line)
+        }
     }
 
+    /// Takes these requests off the queue; ids no longer queued are ignored. Whatever has run out of time leaves first, but not the ids named here:
+    /// their reason is the one given (a click at the deadline is an answer, not a timeout).
     @MainActor
-    private func dismissQuestionCard(note: String) {
-        cancelQuestionFDSource()
-        pendingQuestionFD = -1
+    private func leaveRequests(_ ids: [String], reason: RequestLeave) {
+        pruneRequests(except: ids)
         let state = AppState.shared
-        let pillId = state.questionPillId
-        state.pendingQuestion = nil
-        state.isPinned = false
-        let shown = state.releasePill(id: pillId, fallback: .working)
-        if shown == .finished { scheduleFinishedIdle(agentId: pillId, external: false) }
-        clearPillBadge(id: pillId)
-        if let prev = focusBeforeQuestion {
-            focusBeforeQuestion = nil
-            if state.focusId == pillId, state.tasks.contains(where: { $0.id == prev }) {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = prev }
-            }
-        }
-        if !note.isEmpty {
-            state.noteMessage = note
-            state.view = .note
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                NotificationCenter.default.post(name: .islandCollapse, object: nil)
-            }
-        } else {
-            state.view = state.tasks.isEmpty ? .empty : .overview
-        }
-        #if !APPSTORE
-        resurfaceChatApproval()
-        #endif
+        let gone = ids.filter { state.requests.contains($0) }
+        guard !gone.isEmpty else { return }
+        let shown = state.requests.front
+        var queue = state.requests
+        let effects = queue.leave(gone, reason: reason)
+        state.requests = queue
+        settleRequests(gone, shown: shown, effects: effects, reason: reason)
     }
 
-    /// Called by QuestionView. Sends answers JSON and cleans up.
+    /// The one-shot at a request's deadline: that request leaves as timed out whatever the wall clock says (the dispatch clock and the wall clock can
+    /// disagree), and leaveRequests takes every other request that has run out with it.
+    @MainActor
+    private func expireRequest(_ id: String) {
+        leaveRequests([id], reason: .timedOut)
+    }
+
+    /// Read-time expiry, with no timer of its own: every request whose lifetime has run out leaves as timed out.
+    @MainActor
+    private func pruneRequests(except kept: [String] = []) {
+        let state = AppState.shared
+        var probe = state.requests
+        let expired = probe.prune(now: Date().timeIntervalSince1970 * 1000).removed.filter { !kept.contains($0) }
+        guard !expired.isEmpty else { return }
+        let shown = state.requests.front
+        var queue = state.requests
+        let effects = queue.leave(expired, reason: .timedOut)
+        state.requests = queue
+        settleRequests(expired, shown: shown, effects: effects, reason: .timedOut)
+    }
+
+    /// The gate for a hook event over every queued request of this pill and session (RequestQueue.event): the ones it resolves leave as handed off.
+    @MainActor
+    private func gateRequests(name: String, sessionId: String, pillId: String, tool: String, inputKey: String) -> RequestEventVerdict {
+        let state = AppState.shared
+        let shown = state.requests.front
+        var queue = state.requests
+        let verdict = queue.event(name: name, sessionId: sessionId, pillId: pillId, tool: tool, inputKey: inputKey)
+        if !verdict.resolved.isEmpty {
+            state.requests = queue
+            settleRequests(verdict.resolved, shown: shown, effects: verdict.effects, reason: .handedOff)
+        }
+        return verdict
+    }
+
+    /// Called by QuestionView: the answers go to the question the card shows (the oldest).
     @MainActor
     func sendQuestionAnswers(_ answers: [String: Any]) {
-        let fd = pendingQuestionFD
-        pendingQuestionFD = -1
-        let source = questionFDSource
-        questionFDSource = nil
-        if fd >= 0, let data = try? JSONSerialization.data(withJSONObject: ["permissionDecision": "answer", "answers": answers], options: .withoutEscapingSlashes),
-           let json = String(data: data, encoding: .utf8) {
-            Task.detached { [weak self] in
-                self?.sendLine(fd: fd, text: json)
-                DispatchQueue.main.async { source?.cancel() }
-            }
-        } else {
-            source?.cancel()
-        }
-        dismissQuestionCard(note: "")
-    }
-
-    /// Called by QuestionView.onDisappear — card left screen without an explicit answer.
-    /// Sends "ask" immediately to unblock nm-hook; does NOT navigate (view already changed).
-    @MainActor
-    func releaseQuestionFD() {
-        guard pendingQuestionFD >= 0 else { return }
-        let fd = pendingQuestionFD
-        pendingQuestionFD = -1
-        let source = questionFDSource
-        questionFDSource = nil
-        AppState.shared.pendingQuestion = nil
-        let pillId = AppState.shared.questionPillId
-        let shown = AppState.shared.releasePill(id: pillId)   // the question left the screen: the pill shows the state held for it, else the one it shows
-        if shown == .finished { scheduleFinishedIdle(agentId: pillId, external: false) }
-        Task.detached { [weak self] in
-            self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
-            DispatchQueue.main.async { source?.cancel() }
-        }
+        guard let entry = AppState.shared.requests.first(.question) else { return }
+        let data = try? JSONSerialization.data(withJSONObject: ["permissionDecision": "answer", "answers": answers], options: .withoutEscapingSlashes)
+        closeRequestLine(entry.id, sending: data.flatMap { String(data: $0, encoding: .utf8) })
+        leaveRequests([entry.id], reason: .answered)
     }
 
     /// Called by QuestionView's reply link ("Reply in terminal", or "Reply in Claude App" for a Claude app session).
     @MainActor
     func sendQuestionAsk() {
-        let fd = pendingQuestionFD
-        pendingQuestionFD = -1
-        let source = questionFDSource
-        questionFDSource = nil
-        if fd >= 0 {
-            Task.detached { [weak self] in
-                self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
-                DispatchQueue.main.async { source?.cancel() }
-            }
-        } else {
-            source?.cancel()
-        }
-        dismissQuestionCard(note: "")
+        guard let entry = AppState.shared.requests.first(.question) else { return }
+        closeRequestLine(entry.id, sending: #"{"permissionDecision":"ask"}"#)
+        leaveRequests([entry.id], reason: .answered)
     }
 
     /// Returns the tool_input serialized as sorted-keys JSON, "" if absent or empty.
@@ -329,7 +428,8 @@ final class HookServer: @unchecked Sendable {
         if nmKind == "ask_user_question" {
             let toolInput = payload["tool_input"] as? [String: Any] ?? [:]
             if let parsed = AskQuestion.parse(toolInput: toolInput) {
-                Task { @MainActor in self.processQuestionRequest(fd: fd, parsed: parsed, payload: payload) }
+                let seq = self.nextRequestSeq()
+                Task { @MainActor in self.processQuestionRequest(fd: fd, parsed: parsed, payload: payload, seq: seq) }
             } else {
                 // Malformed payload — fall back: send ask so Claude Code re-asks in terminal
                 sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -342,7 +442,8 @@ final class HookServer: @unchecked Sendable {
 
         if eventName == "PermissionRequest" {
             // Hold fd open — Claude Code waits for our decision (up to 120s)
-            Task { @MainActor in self.processPermissionRequest(fd: fd, payload: payload) }
+            let seq = self.nextRequestSeq()
+            Task { @MainActor in self.processPermissionRequest(fd: fd, payload: payload, seq: seq) }
         } else {
             Task { @MainActor in self.processEvent(name: eventName, payload: payload) }
             sendLine(fd: fd, text: #"{"ok":true}"#)
@@ -395,7 +496,7 @@ final class HookServer: @unchecked Sendable {
         let isExternalAgent: Bool
         if case .external = route { isExternalAgent = true } else { isExternalAgent = false }
 
-        // The sidekick reads every event before the pending-approval gate below, so a request that is displaced or declined is still counted (it never answers one).
+        // The sidekick reads every event before the request gate below, so an event the gate holds is still counted (it never answers a request).
         Sidekick.shared.feed(payload: payload)
         state.touchPill(agentId)   // the pill's last event: Two cats mode's busiest-other rule reads it
         // A session that stepped back moves on (FocusAware, rule 4). Checked first: the marks' published setter runs on any write, so no write when nothing ends.
@@ -412,18 +513,14 @@ final class HookServer: @unchecked Sendable {
         let waitIn = FocusAware.twinWaitIn(event: name, tool: payload["tool_name"] as? String ?? "", mark: state.focusMarks.forSession(SidekickLedger.sessionKey(payload), now: FocusAwareApp.now()))
         ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
 
-        // While a permission request is pending on this pill (HookOrigin.pendingVerdict): its own session's resolving event dismisses the card, then is processed;
-        // its own other events wait; another session's events are processed for that session and leave the card alone (`approvalHeld`).
+        // Every request queued on this pill (RequestQueue.event): its own session's resolving event takes it off the queue, wherever it waits; its own other events wait
+        // while an approval of that session is queued; another session's events are processed and leave the queue alone (`approvalHeld`).
         var approvalHeld = false
-        if let pending = state.pendingApproval, agentId == pending.pillId {
-            let verdict = HookOrigin.pendingVerdict(eventName: name, sameSession: sessionId == pending.sessionId,
-                                                    sameTool: (payload["tool_name"] as? String ?? "") == pending.tool,
-                                                    sameInput: Self.approvalInputKey(payload["tool_input"] as? [String: Any] ?? [:]) == pending.inputKey)
-            switch verdict {
-            case .resolves: dismissApprovalCard(note: HookOrigin.note(host: pending.host, stillWaiting: false))
-            case .passes: approvalHeld = true
-            case .holds: return
-            }
+        if !state.requests.isEmpty {   // nothing queued: nothing to gate, and the input is not serialized
+            let gate = gateRequests(name: name, sessionId: sessionId, pillId: agentId, tool: payload["tool_name"] as? String ?? "",
+                                    inputKey: Self.approvalInputKey(payload["tool_input"] as? [String: Any] ?? [:]))
+            if gate.hold { return }
+            approvalHeld = gate.pillHeld
         }
 
         switch name {
@@ -610,14 +707,14 @@ final class HookServer: @unchecked Sendable {
         default: isAlert = false
         }
         if state.mode == .expanded {
-            // Approval and question always win; other alerts are blocked while a card is showing
+            // Approval and question always win; other alerts are blocked while a request waits
             if view == .approval || view == .question {
                 state.view = view
-            } else if isAlert && state.pendingApproval == nil {
+            } else if isAlert && state.requests.isEmpty {
                 state.view = view
             }
-        } else if isAlert && (view == .approval || view == .question || state.pendingApproval == nil) {
-            // Alerts force-expand, but never replace a waiting approval card (as in the expanded branch)
+        } else if isAlert && (view == .approval || view == .question || state.requests.isEmpty) {
+            // Alerts force-expand, but never replace a waiting request card (as in the expanded branch)
             NotificationCenter.default.post(name: .hookExpand, object: view)
         } else if state.mode == .hidden {
             // Non-alert work events: reveal compact only, never force-expand
@@ -638,11 +735,11 @@ final class HookServer: @unchecked Sendable {
     // MARK: - Permission request (blocking — Claude Code waits for decision)
 
     @MainActor
-    private func processPermissionRequest(fd: Int32, payload: [String: Any]) {
+    private func processPermissionRequest(fd: Int32, payload: [String: Any], seq: UInt64) {
         let state = AppState.shared
         #if !APPSTORE
         // A chat's own Claude Code run asks here too (same hooks). Its card is in that chat, never a pill, and it never
-        // touches the one pending approval of the user's own sessions.
+        // touches the request queue of the user's own sessions.
         if case .chat(let chatSession) = ClaudeHookRouting.route(payload: payload, live: ClaudeService.shared.liveClaudeSessions) {
             processChatPermission(fd: fd, sessionID: chatSession, payload: payload)
             return
@@ -675,7 +772,12 @@ final class HookServer: @unchecked Sendable {
         let stepped = FocusAwareApp.stepBack(payload: payload, route: route, kind: (payload["tool_name"] as? String) == "AskUserQuestion" ? .question : .permission)
         // A Claude app request handed back without a card (an AskUserQuestion) waits in the app too: HookOrigin.cardlessWaitHost names it.
         let waitIn = stepped?.host ?? HookOrigin.cardlessWaitHost(rawAgent: rawAgent, tool: payload["tool_name"] as? String ?? "")
-        ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
+        // A request that would be handed back past the queue's cap is no wait on the notch: Projects never hears of it (B1, owner 2026-11-06).
+        pruneRequests()   // the cap is read after the run-out requests leave, once: Projects' skip and the guard below use it
+        let pastCap = !state.requests.admits(.approval)
+        let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent)
+            && (payload["tool_name"] as? String) != "AskUserQuestion" && pastCap
+        if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }
         if stepped != nil {   // "ask" at once, no card, no sound
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -715,77 +817,50 @@ final class HookServer: @unchecked Sendable {
             return
         }
 
-        Sidekick.shared.feed(payload: payload)   // before the previous request is displaced
-        let command = toolInput["command"] as? String ?? tool
-
-        if pendingApprovalFD >= 0 {
-            // Displace the previous request: write "ask" then cancel its source.
-            // The cancel handler closes the old fd — never close it directly.
-            let old = pendingApprovalFD
-            let oldSource = approvalFDSource
-            approvalFDSource = nil
+        Sidekick.shared.feed(payload: payload)   // every request, queued or shown
+        pruneRequests()   // run-out requests leave before this one is admitted
+        guard !pastCap else {   // past the cap: handed back at once, as a stepped-back request is
             Task.detached { [weak self] in
-                // "ask" → nm-hook outputs nothing → Claude Code re-asks
-                self?.sendLine(fd: old, text: #"{"permissionDecision":"ask"}"#)
-                DispatchQueue.main.async { oldSource?.cancel() }
+                self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
+                close(fd)
             }
+            return
         }
-        pendingApprovalFD = fd
+        let command = toolInput["command"] as? String ?? tool
         activeSessionId = sessionId
 
         upsertWorkspaceTask(id: pillId, projectName: projectName, cwd: cwd, respectsCard: false)
         state.showCardState(id: pillId, state: .approval)
-        // The request this one displaces is answered as far as its kitten goes; a request from a subagent makes its kitten wait on this approval.
-        resolveApprovalKitten(state.pendingApproval)
+        // A request from a subagent makes its kitten wait on this approval.
         let askedBy = CatKittenHooks.subagentId(payload)
         if let kitten = CatKittenHooks.permission(payload: payload, now: CACurrentMediaTime() * 1000) { state.kittenEvent(pillId, kitten) }
         // The sidekick explains the request in one line and labels how risky it is. It labels only: nothing it says allows or denies anything.
         let why = SidekickExplain.explain(agent: pillId, tool: tool, input: toolInput, cwd: cwd, home: Sidekick.realHome)
-        state.pendingApproval = ApprovalInfo(sessionId: sessionId, tool: tool,
-                                              command: command, inputKey: inputKey, pillId: pillId, subagentId: askedBy, host: host,
-                                              target: why.target, risk: why.risk, line: why.line, ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))
-        state.isPinned = true
-        SoundEngine.shared.play("approval")
+        let info = ApprovalInfo(sessionId: sessionId, tool: tool,
+                                command: command, inputKey: inputKey, pillId: pillId, subagentId: askedBy, host: host,
+                                target: why.target, risk: why.risk, line: why.line, ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))
 
-        // Approval always forces the island open — user must be able to respond.
-        // Save current focus so we can restore it when the card is dismissed.
-        if focusBeforeApproval == nil { focusBeforeApproval = state.focusId }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = pillId }
-        expandIfNeeded(to: .approval)
+        // The request joins the queue: it takes the screen, or waits behind the card that has it (RequestQueue). Nothing here answers it.
+        let id = "r\(seq)"
+        holdRequest(id, fd: fd, card: .approval(info), project: (projectName, cwd))
+        var queue = state.requests
+        let admitted = queue.admit(RequestEntry(id: id, seq: seq, kind: .approval, sessionId: sessionId, pillId: pillId, tool: tool, inputKey: inputKey,
+                                                at: Date().timeIntervalSince1970 * 1000))
+        state.requests = queue
+        publishRequests()
+        apply(admitted.effects, shown: nil, left: [:])
+        SoundEngine.shared.play("approval")
         // A high-risk request makes the cat jump once, with the emote it already has. Not while the desktop cat is out: its own flight to the notch starts with the same surprise.
         if why.risk == "high", !state.desktopPhase.notchEmpty { NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.surprised) }
 
-        // Monitor fd: if the editor closes the connection (handled externally), dismiss the card.
-        // The cancel handler closes the fd — never close it anywhere else.
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        source.setEventHandler { [weak self] in
-            guard let self, self.pendingApprovalFD == fd else { return }
-            self.dismissApprovalCard(note: HookOrigin.note(host: host, stillWaiting: false))
-        }
-        source.setCancelHandler { close(fd) }
-        source.resume()
-        approvalFDSource = source
-
-        // 115s safety timeout — show a note and cancel without sending a decision.
-        // nm-hook reads EOF from the cancel handler's close and exits; Claude Code / Codex re-asks.
-        // The fd number alone is not enough: a finished request's fd is reused by the next connection, so the timer also needs this request's token.
-        let captured = fd
-        let token = state.pendingApproval?.token
-        DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in
-            guard let self, let token, self.pendingApprovalFD == captured, AppState.shared.pendingApproval?.token == token else { return }
-            self.dismissApprovalCard(note: HookOrigin.note(host: host, stillWaiting: true))
-        }
+        // 115 s from arrival: the request leaves with no decision sent. nm-hook reads EOF and exits; Claude Code / Codex re-asks.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self] in self?.expireRequest(id) }
     }
 
-    /// Called by ApprovalView buttons. Writes the decision to the waiting nm-hook and cleans up.
+    /// Called by ApprovalView buttons: the click answers the approval the card shows (the oldest), writes the decision to its nm-hook and takes it off the queue.
     @MainActor
     func sendApprovalDecision(_ decision: String) {
-        let fd = pendingApprovalFD
-        pendingApprovalFD = -1
-        // Capture source before nulling — we send the decision first, then cancel the source.
-        // The cancel handler closes the fd; never close it directly.
-        let source = approvalFDSource
-        approvalFDSource = nil
+        guard let entry = AppState.shared.requests.first(.approval) else { return }
 
         let json: String
         switch decision {
@@ -795,36 +870,8 @@ final class HookServer: @unchecked Sendable {
         default:       json = #"{"permissionDecision":"deny"}"#
         }
 
-        if fd >= 0 {
-            Task.detached { [weak self] in
-                // Write decision while fd is still valid, then cancel source → cancel handler closes fd
-                self?.sendLine(fd: fd, text: json)
-                DispatchQueue.main.async { source?.cancel() }
-            }
-        } else {
-            source?.cancel()
-        }
-
-        let state = AppState.shared
-        let pillId = state.pendingApproval?.pillId ?? "integration_claude"
-        if let asked = state.pendingApproval { Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId) }   // the user's click, for the ledger, under the ledger's own key
-        resolveApprovalKitten(state.pendingApproval)
-        state.pendingApproval = nil
-        state.isPinned = false
-        let shown = state.releasePill(id: pillId, fallback: .working)   // the latest state another session asked while the card was up, else working
-        if shown == .finished { scheduleFinishedIdle(agentId: pillId, external: false) }   // an approval is never an external agent's
-        clearPillBadge(id: pillId)
-        // Restore focus to the pill that was focused before the approval card appeared.
-        if let prev = focusBeforeApproval {
-            focusBeforeApproval = nil
-            if state.focusId == pillId, state.tasks.contains(where: { $0.id == prev }) {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = prev }
-            }
-        }
-        state.view = state.tasks.isEmpty ? .empty : .overview
-        #if !APPSTORE
-        resurfaceChatApproval()
-        #endif
+        closeRequestLine(entry.id, sending: json)
+        leaveRequests([entry.id], reason: .answered)
     }
 
     // MARK: - A chat's own Claude Code run (Agent level)
@@ -961,7 +1008,7 @@ final class HookServer: @unchecked Sendable {
     // MARK: - Question request
 
     @MainActor
-    private func processQuestionRequest(fd: Int32, parsed: AskQuestion, payload: [String: Any]) {
+    private func processQuestionRequest(fd: Int32, parsed: AskQuestion, payload: [String: Any], seq: UInt64) {
         let state = AppState.shared
         #if !APPSTORE
         // A chat's run cannot be asked a question on the island: Claude Code carries on without.
@@ -995,7 +1042,11 @@ final class HookServer: @unchecked Sendable {
         // Focus awareness: a question from a session whose app is in front is answered in that app (FocusAwareApp), and Projects counts it as "Waiting in <host>".
         let stepped = FocusAwareApp.stepBack(payload: payload, route: route, kind: .question)
         let waitIn = stepped?.host
-        ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn)
+        // As the permission handler: a question handed back past the cap is no Projects wait (B1, owner 2026-11-06).
+        pruneRequests()   // the cap is read after the run-out requests leave, once: Projects' skip and the guard below use it
+        let pastCap = !state.requests.admits(.question)
+        let handedBackPastCap = stepped == nil && !HookOrigin.answersAskAtOnce(route: route, rawAgent: rawAgent) && pastCap
+        if !handedBackPastCap { ProjectsModel.shared.feedFromHook(payload: payload, waitIn: waitIn) }
         if stepped != nil {   // "ask" at once, no card, no sound
             Task.detached { [weak self] in
                 self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
@@ -1015,58 +1066,32 @@ final class HookServer: @unchecked Sendable {
 
         Sidekick.shared.feed(payload: payload)
         state.touchPill(pillId)
-        // Displace any previous question waiting for an answer.
-        if pendingQuestionFD >= 0 {
-            let old = pendingQuestionFD
-            let oldSrc = questionFDSource
-            questionFDSource = nil
+        pruneRequests()
+        guard !pastCap else {   // past the cap: handed back at once
             Task.detached { [weak self] in
-                self?.sendLine(fd: old, text: #"{"permissionDecision":"ask"}"#)
-                DispatchQueue.main.async { oldSrc?.cancel() }
+                self?.sendLine(fd: fd, text: #"{"permissionDecision":"ask"}"#)
+                close(fd)
             }
+            return
         }
-        pendingQuestionFD = fd
-        questionRequestNo &+= 1
         activeSessionId = sessionId
-        state.questionPillId = pillId
-        state.questionReplyLink = HookOrigin.replyLink(rawAgent: rawAgent)
-        state.questionSessionId = sessionId
 
         upsertWorkspaceTask(id: pillId, projectName: projectName, cwd: cwd)
         state.showCardState(id: pillId, state: .question)
-        state.pendingQuestion = parsed
-        state.isPinned = true
+
+        // The question joins the queue: questions take the screen from approvals, and wait behind an older question (RequestQueue).
+        let id = "r\(seq)"
+        holdRequest(id, fd: fd, card: .question(parsed, replyLink: HookOrigin.replyLink(rawAgent: rawAgent)), project: (projectName, cwd))
+        var queue = state.requests
+        let admitted = queue.admit(RequestEntry(id: id, seq: seq, kind: .question, sessionId: sessionId, pillId: pillId, tool: "AskUserQuestion", inputKey: "",
+                                                at: Date().timeIntervalSince1970 * 1000))
+        state.requests = queue
+        publishRequests()
+        apply(admitted.effects, shown: nil, left: [:])
         SoundEngine.shared.play("approval")
 
-        if focusBeforeQuestion == nil { focusBeforeQuestion = state.focusId }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = pillId }
-        expandIfNeeded(to: .question)
-
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        source.setEventHandler { [weak self] in
-            guard let self, self.pendingQuestionFD == fd else { return }
-            self.dismissQuestionCard(note: "")
-        }
-        source.setCancelHandler { close(fd) }
-        source.resume()
-        questionFDSource = source
-
-        // The fd number alone is not enough (a finished question's fd is reused by the next connection): the timer also needs this question's number.
-        let captured = fd
-        let requestNo = questionRequestNo
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
-            guard let self, self.pendingQuestionFD == captured, self.questionRequestNo == requestNo else { return }
-            // Send "ask" so nm-hook exits cleanly; Claude Code re-asks in terminal.
-            let askFD = self.pendingQuestionFD
-            self.pendingQuestionFD = -1
-            let src = self.questionFDSource
-            self.questionFDSource = nil
-            Task.detached { [weak self] in
-                self?.sendLine(fd: askFD, text: #"{"permissionDecision":"ask"}"#)
-                DispatchQueue.main.async { src?.cancel() }
-            }
-            self.dismissQuestionCard(note: "")
-        }
+        // 120 s from arrival: "ask" goes back, so nm-hook exits cleanly and Claude Code asks in the terminal.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in self?.expireRequest(id) }
     }
 
     /// Updates or transiently creates a workspace pill (VS Code or Cursor) task.
@@ -1077,8 +1102,8 @@ final class HookServer: @unchecked Sendable {
         let state = AppState.shared
         if let idx = state.tasks.firstIndex(where: { $0.id == id }) {
             // A card on this pill is up: its name is that card's session's project, so another session's event leaves the name and folder alone.
-            // A permission request skips this guard: its own card is not up yet, and it renames the pill even over the card it displaces.
-            guard !respectsCard || state.pendingApproval?.pillId != id else { return }
+            // A permission request skips this guard: its own card is not up yet; if it only queues, `nameFrontPill` puts the shown request's project back.
+            guard !respectsCard || !state.requests.waiting(onPill: id, kind: .approval) else { return }
             state.tasks[idx].name = projectName
             if !cwd.isEmpty { state.tasks[idx].sessionCwd = cwd }
             return

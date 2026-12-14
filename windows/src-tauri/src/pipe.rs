@@ -8,9 +8,9 @@
 //
 // Claude Code is never blocked by us. Three things guarantee it:
 //   * notchmeow-hook gives the connection 300 ms and exits cleanly if we are closed;
-//   * we only wait for a human once the island has *confirmed* the card is on
-//     screen, so a paused island or a webview that is not listening costs a few
-//     hundred milliseconds, not two minutes;
+//   * we only wait for a human once the island has taken the request (on screen,
+//     or queued behind a card that is), so a paused island or a webview that is
+//     not listening costs a few hundred milliseconds, not two minutes;
 //   * whatever happens we drop the connection after the decision timeout, and
 //     the terminal takes over.
 //
@@ -35,7 +35,7 @@ use crate::log;
 
 /// Slightly under notchmeow-hook's own 110 s wait, so we always answer first.
 const DECISION_TIMEOUT: Duration = Duration::from_secs(108);
-/// How long the island gets to say "the card is up". This is the whole of B4:
+/// How long the island gets to say it has taken the request (on screen or queued). This is the whole of B4:
 /// without it, an island that is paused, hidden behind a crashed webview or
 /// simply not listening would leave Claude Code staring at a prompt nobody can
 /// see for nearly two minutes.
@@ -44,11 +44,11 @@ const MAX_PAYLOAD: usize = 1 << 20;
 
 /// What the island can say about a permission request.
 pub enum Reply {
-    /// The card is on screen and a human can act on it.
+    /// The request is on the island (on screen, or queued behind another card) and a human can act on it.
     Ack,
     /// A human clicked: `allow` or `deny`.
     Decision(String),
-    /// Nobody can act on it — paused, or another request already holds the card.
+    /// Nobody can act on it — paused, a stepped-back or tagged agent's request, the queue is full, or its session ended.
     Decline,
 }
 
@@ -259,7 +259,7 @@ async fn relay_gone<R: AsyncRead + Unpin>(relay: &mut R) {
     }
 }
 
-/// Two waits: a short one for "the card is up", then the long one for a human.
+/// Two waits: a short one for the island to take the request (on screen or queued), then the long one for a human.
 async fn wait_for_decision(id: &str, rx: &mut mpsc::Receiver<Reply>) -> Option<String> {
     match tokio::time::timeout(ACK_TIMEOUT, rx.recv()).await {
         Ok(Some(Reply::Ack)) => {}
@@ -309,12 +309,12 @@ fn send(app: &AppHandle, request_id: &str, reply: Reply, keep: bool) {
     }
 }
 
-/// The island has the card on screen; the long wait may begin.
+/// The island has taken the request: it is on screen, or queued behind a card. The long wait may begin.
 pub fn acknowledge(app: &AppHandle, request_id: &str) {
     send(app, request_id, Reply::Ack, true);
 }
 
-/// Nobody can act on this one — paused, or another card already holds the view.
+/// Nobody can act on this one — paused, the queue is full, or the island has no card for it.
 pub fn decline(app: &AppHandle, request_id: &str) {
     log::line(format!("decline id={request_id}"));
     send(app, request_id, Reply::Decline, false);

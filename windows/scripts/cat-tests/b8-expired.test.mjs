@@ -14,13 +14,12 @@ test("Rust emits approval-expired with the request id whenever it gives up witho
   assert.match(pipe, /let decision = decide_or_hang_up\(&id, &mut pipe, &mut rx\)\.await;/);
 });
 
-test("the page drops the card only for its own request, and through the one path the timer uses", () => {
+test("the page drops only its own request, and through the one path the timer uses", () => {
   const at = hooks.indexOf('void onEvent<string>("approval-expired"');
   assert.ok(at > 0, "the page listens");
   const body = hooks.slice(at, hooks.indexOf("});", at));
-  assert.match(body, /if \(State\.pendingApproval\?\.requestId !== requestId\) return;/);
-  assert.match(body, /dropPendingCard\(island\);/);
-  assert.match(hooks, /pendingTimeout = window\.setTimeout\(\(\) => dropPendingCard\(island\), 110_000\);/);
+  assert.match(body, /if \(State\.requests\.contains\(requestId\)\) settleRequest\(island, requestId, "handedOff"\);/);
+  assert.match(hooks, /requestTimeouts\.set\(requestId, window\.setTimeout\(\(\) => settleRequest\(island, requestId, "timedOut"\), TAURI_REQUEST_CONFIG\.lifetimeMs\.approval\)\);/);
   assert.doesNotMatch(body, /approvalDecision|approvalAck/, "an expiry never answers anything");
 });
 
@@ -36,14 +35,14 @@ test("the page keeps the ids of expired requests, and the listener remembers an 
   const body = hooks.slice(at, hooks.indexOf("});", at));
   const remember = body.indexOf("expiredApprovals.remember(requestId);");
   assert.ok(remember > 0, "the listener remembers the id");
-  assert.ok(remember < body.indexOf("if (State.pendingApproval?.requestId !== requestId) return;"), "it is remembered before the match can return");
+  assert.ok(remember < body.indexOf("if (State.requests.contains(requestId))"), "it is remembered before the match can return");
 });
 
-test("the matching expiry still drops the card through dropPendingCard, after the match check", () => {
+test("the matching expiry still settles the request, after the match check", () => {
   const at = hooks.indexOf('void onEvent<string>("approval-expired"');
   const body = hooks.slice(at, hooks.indexOf("});", at));
-  const match = body.indexOf("if (State.pendingApproval?.requestId !== requestId) return;");
-  assert.ok(match > 0 && body.indexOf("dropPendingCard(island);") > match, "a match drops the card");
+  const match = body.indexOf("if (State.requests.contains(requestId))");
+  assert.ok(match > 0 && body.indexOf("settleRequest(island, requestId") > match, "a match drops the card");
 });
 
 test("the PermissionRequest case skips the card of a remembered expired request, first, and never declines it", () => {
@@ -52,7 +51,7 @@ test("the PermissionRequest case skips the card of a remembered expired request,
   const check = hooks.indexOf("expiredApprovals.has(", caseAt);
   assert.ok(check > caseAt, "the case checks the memory");
   assert.ok(check < hooks.indexOf("if (stepBack) {", caseAt), "before the step-back branch");
-  assert.ok(check < hooks.indexOf("State.pendingApproval = {", caseAt), "before the card is built");
+  assert.ok(check < hooks.indexOf("State.approvalCards.set(", caseAt), "before the card is built");
   const guard = hooks.slice(check, hooks.indexOf("break;", check) + "break;".length);
   assert.match(guard, /expiredApprovals\.has\(payload\.request_id\)\)\s*break;/);
   assert.doesNotMatch(guard, /approvalDecline/, "Rust already finished the request; a decline would only log 'no pending request'");

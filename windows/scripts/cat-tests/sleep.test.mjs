@@ -153,6 +153,6 @@ test("the wiring: the hook handlers, the island's hover and click, and the mini 
   assert.match(island, /noteActivity\(kind: "hook" \| "hover" \| "click"\) \{\s*this\.sleep\.event\(kind\);/);
   assert.match(island, /if \(inIsland && !this\.wasInIsland\) \{\s*this\.sleep\.event\("hover"\);/);
   assert.match(island, /addEventListener\("mousedown", \(e\) => \{\s*Sound\.resume\(\);\s*this\.sleep\.event\("click"\);/);
-  assert.match(hooks, /function handleHook\(island: Island, payload: HookPayload, stepBack\?: FocusMark\) \{\s*island\.noteActivity\("hook"\);/);
+  assert.match(hooks, /function handleHook\(island: Island, payload: HookPayload, stepBack\?: FocusMark, seq: number = nextSeq\(\)\) \{\s*island\.noteActivity\("hook"\);/);
   assert.equal([...mini.matchAll(/State\.shownState\(task\.state\)/g)].length, 2, "when a mini cat is made, and each time the tasks sync");
 });

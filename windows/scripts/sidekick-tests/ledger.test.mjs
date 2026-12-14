@@ -132,9 +132,11 @@ test("the hook handler feeds the ledger before it can refuse an event, after a c
   assert.equal(hooks.split("Hub.sk?.hook(payload);").length - 1, 1, "once");
   assert.ok(hooks.indexOf('routeHook(payload, State.claudeSessions) === "chat"') < feed, "a chat's own Claude Code run is not a session: set aside before the feed");
   assert.ok(feed < hooks.indexOf("const name = payload.hook_event_name"), "before the event is read for the pill");
-  assert.ok(feed < hooks.indexOf("State.pendingApproval.requestId !== requestId"), "before the one-card gate that declines a second request");
+  const full = hooks.indexOf('if (!State.requests.admits("approval")) {');
+  assert.ok(full > 0 && feed < full, "before the full queue declines a request");
   assert.ok(feed < hooks.indexOf("if (isExternalAgent) {\n        if (payload.request_id) void Bridge.approvalDecline"), "before the decline of an external agent's request (B8: a Claude app session's gets its card)");
-  assert.match(source("island/island.ts"), /void Bridge\.approvalDecision\(req\.requestId, d\);\s*Hub\.sk\?\.approvalAnswered\(req\.ledgerAgent \?\? req\.pillId, req\.sessionId\);/);
+  assert.match(source("island/island.ts"), /void Bridge\.approvalDecision\(req\.requestId, d\);(\s*\/\/[^\n]*)?\s*settleRequest\(this, req\.requestId, "answered"\);/);
+  assert.match(hooks, /case "ledgerAnswered":\s*if \(left\) Hub\.sk\?\.approvalAnswered\(left\.ledgerAgent \?\? left\.pillId, left\.sessionId\);/);
   const main = source("main.ts");
   assert.match(main, /Hub\.sk = new Sidekick\(sidekickEnv\(.*\)\);/);
   assert.ok(main.search(/Hub\.sk = new Sidekick\(sidekickEnv\(.*\)\);/) < main.indexOf("registerHookHandlers(island);"), "installed before the first hook event can arrive");

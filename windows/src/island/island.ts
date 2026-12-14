@@ -57,7 +57,7 @@ import { SPRING_DAMPING, SPRING_RESPONSE, foldedHitRect, isActive as wingIsActiv
 import { WingDriver } from "./wingdriver.ts";
 import { SleepClock } from "./sleep";
 import { WardrobeClock } from "./wardrobe";
-import { releaseChatApprovals, resurfaceChatApproval } from "./hooks";
+import { releaseChatApprovals, settleRequest } from "./hooks";
 import { Hub } from "../sidekick/hub.ts";
 import { NOT_COPIED_LINE, agentCatAt, copiedLine, dropAgents, dropPoint, pathsText } from "../sidekick/agentdrop.ts";
 import { platformName } from "../sidekick/platform.ts";
@@ -289,16 +289,8 @@ export class Island {
         if (!req) return;
         Sound.play(d === "deny" ? "blip" : "approve");
         void Bridge.approvalDecision(req.requestId, d);
-        Hub.sk?.approvalAnswered(req.ledgerAgent ?? req.pillId, req.sessionId);
-        State.subagentApprovalOver(req);
-        State.pendingApproval = null;
-        State.isPinned = false;
-        this.fsm.pinned = false;
-        State.updateTask("integration_claude", "working");
-        State.setPillBadge("integration_claude", null);
-        this.setView(State.defaultView());
-        // A chat card still queued comes back after the user's own approval.
-        resurfaceChatApproval(this);
+        // The ledger, the kitten, the pill, the pin and the next card (B1). No pin is released here afterwards: a chat card that comes back holds its own.
+        settleRequest(this, req.requestId, "answered");
       },
       toggleSound: () => {
         State.settings.soundEnabled = !State.settings.soundEnabled;
@@ -1818,6 +1810,7 @@ export class Island {
       const on = name === State.view;
       view.el.classList.toggle("on", on);
       if (on) view.sync();
+      if (!on || !expanded) view.leave?.();
     }
 
     // The chat is the only view with a text field, so it is the only time the

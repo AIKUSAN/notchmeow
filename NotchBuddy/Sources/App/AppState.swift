@@ -418,6 +418,11 @@ final class AppState: ObservableObject {
     /// The card above the chat's field for a Fix or Rewrite (CompanionQuickRun, QuickResultCard): the running state, then the cleaned text. Memory only.
     @Published var quickResult: QuickResult? = nil
 
+    /// Every permission request and question waiting on the notch, in arrival order (B1 + F11, RequestQueue). HookServer is its only writer; the
+    /// two mirrors below are its oldest approval and its oldest question (HookServer.publishRequests).
+    @Published var requests = RequestQueue()
+    /// The shown question's request id ("" when none): the question card resets its picks when this changes, not when two questions merely look alike.
+    @Published var questionCardId: String = ""
     // Pending approval request from Claude Code hook
     @Published var pendingApproval: ApprovalInfo? = nil
 
@@ -586,7 +591,7 @@ final class AppState: ObservableObject {
     }
 
     func removeTask(id: String) {
-        heldPills[id] = nil
+        heldPills.release(id)
         // mainPillId: always reset, never remove (the active workspace tool)
         // activeIntegrations: also reset (user declared it active, keep it as idle)
         let isProtected = id == mainPillId
@@ -612,39 +617,37 @@ final class AppState: ObservableObject {
 
     /// A card holds its pill's look: while an approval, or a question, waits on a pill, the states other sessions ask of it are recorded here (with the final line) and shown
     /// when the card closes (`releasePill`). Not published: tasks[] is what the views read.
-    private var heldPills: [String: (state: BotState, finalLine: String?)] = [:]
-    /// The pill that owns the pending question (set by HookServer when the question arrives).
+    private var heldPills = PillHolds<BotState>()
+    /// The pill that owns the shown question (set by HookServer.publishRequests).
     var questionPillId: String = ""
     var questionSessionId: String = ""
     /// The question card's link that hands the question back, set with the question (`HookOrigin.replyLink`): "Reply in terminal", or "Reply in Claude App" for a Claude app session (B8).
     var questionReplyLink: String = "Reply in terminal"
 
-    func cardWaiting(on id: String) -> Bool { pendingApproval?.pillId == id || (pendingQuestion != nil && questionPillId == id) }
+    func cardWaiting(on id: String) -> Bool { requests.waiting(onPill: id) }
 
     func updateTask(id: String, state: BotState) {
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }
-        let waiting = cardWaiting(on: id)
-        tasks[idx].state = HookOrigin.shownWhileCard(cardWaiting: waiting, requested: state, current: tasks[idx].state)
-        if waiting { heldPills[id] = (state, HookOrigin.heldLine(entryExists: heldPills[id] != nil, held: heldPills[id]?.finalLine, current: tasks[idx].finalLine)) } else { heldPills[id] = nil }
+        tasks[idx].state = heldPills.ask(id, cardWaiting: cardWaiting(on: id), requested: state, current: tasks[idx].state, currentLine: tasks[idx].finalLine)
     }
 
-    /// The card's own state (the approval, the question): shown at once, even over another card on the pill; nothing is held for it.
+    /// The card's own state (the approval, the question): shown at once, even over another card on the pill. A hold stays while any request still waits
+    /// on the pill: releasePill clears it when the last one leaves, and showing a queued request never clears it (updateTask sets a hold only while one waits).
     func showCardState(id: String, state: BotState) {
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }
         tasks[idx].state = state
-        heldPills[id] = nil
     }
 
     /// The pill's final line (the last message a Stop shows). Held with the state while a card waits on a pill that has a held state.
     func setFinalLine(id: String, _ line: String?) {
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }
-        if cardWaiting(on: id), heldPills[id] != nil { heldPills[id]?.finalLine = line } else { tasks[idx].finalLine = line }
+        if !heldPills.holdLine(id, cardWaiting: cardWaiting(on: id), line) { tasks[idx].finalLine = line }
     }
 
     /// The card on this pill has closed (the caller has cleared it): the pill shows the latest state held for it, else `fallback` (nil: the state it shows now). Returns what it shows.
     @discardableResult
     func releasePill(id: String, fallback: BotState? = nil) -> BotState? {
-        let held = heldPills.removeValue(forKey: id)
+        let held = heldPills.release(id)
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return nil }
         let shown = HookOrigin.shownAfterCard(held: held?.state, fallback: fallback ?? tasks[idx].state)
         tasks[idx].state = shown

@@ -10,8 +10,8 @@ struct IslandViewContent: View {
         switch view {
         case .overview:  OverviewView(state: state)
         case .empty:     EmptyStateView(state: state)
-        case .approval:  ApprovalView(state: state)
-        case .question:  QuestionView(state: state)
+        case .approval:  ApprovalView(state: state, front: state.view == .approval)
+        case .question:  QuestionView(state: state, front: state.view == .question)
         case .error:     ErrorView(state: state)
         case .finished:  FinishedView(state: state)
         case .confused:  ConfusedView()
@@ -461,10 +461,12 @@ struct EmptyStateView: View {
 
 struct ApprovalView: View {
     @ObservedObject var state: AppState
-    /// False for the first 600 ms of each request: the buttons ignore clicks (`ApprovalClickGuard`), the keys and the look are as they were.
-    @State private var readyToken: UUID?
-    /// True only once the guard has run for the request the card shows now: a new request's token is not `readyToken` yet, so its buttons are shut from the first frame.
-    private var takesClicks: Bool { approval?.token != nil && approval?.token == readyToken }
+    /// True while the card is the island's active view. Every view stays built and only fades, so the card cannot tell this from being made.
+    let front: Bool
+    /// Shut for the first 600 ms of each showing of each request (`ClickArm`): the buttons do nothing until then, and look as they always did.
+    @State private var arm = ClickArm<UUID>()
+    private var onScreen: Bool { front && state.mode == .expanded }
+    private var takesClicks: Bool { arm.takes(approval?.token, onScreen: onScreen) }
 
     var approval: ApprovalInfo? { state.pendingApproval }
 
@@ -473,7 +475,7 @@ struct ApprovalView: View {
             CardBackground(wash: .amber)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    AgentWho(task: state.focusTask, label: "needs permission")
+                    AgentWho(task: approval.flatMap { a in state.tasks.first { $0.id == a.pillId } }, label: "needs permission")
                     Spacer(minLength: 6)
                     if approval?.risk == "high" { RiskBadge() }
                 }
@@ -484,19 +486,21 @@ struct ApprovalView: View {
                 }
                 HStack(spacing: 8) {
                     SecondaryButton("Deny") {
-                        HookServer.shared.sendApprovalDecision("deny")
+                        decide("deny")
                     }
                     PrimaryButton("Allow") {
-                        HookServer.shared.sendApprovalDecision("allow")
+                        decide("allow")
                     }
                     // Codex rejects updatedPermissions, so "Always" is not offered
                     if approval?.pillId != "agent_codex" {
                         SecondaryButton("Always") {
-                            HookServer.shared.sendApprovalDecision("always")
+                            decide("always")
                         }
                     }
                 }
                 // A click meant for the window underneath must not land on a button: they take clicks only once the guard has run.
+                // A new request gets new buttons, so a press held since the card before ends with them and answers nothing.
+                .id(approval?.token)
                 .allowsHitTesting(takesClicks)
             }
             .padding(.leading, 116)
@@ -504,13 +508,19 @@ struct ApprovalView: View {
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        // One sleep per request, cancelled with the view or by the next request (a cancelled sleep leaves the buttons shut): no timer.
-        .task(id: approval?.token) {
-            readyToken = nil
-            guard let token = approval?.token else { return }
+        // One sleep per showing of a request, cancelled by the next one (a cancelled sleep leaves the buttons shut): no timer.
+        .task(id: arm.key(approval?.token, onScreen: front && state.mode == .expanded)) {
+            guard let key = arm.key(approval?.token, onScreen: onScreen) else { return }
             do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }
-            readyToken = token
+            arm.arm(key)
         }
+        .onChange(of: onScreen) { _, shown in if !shown { arm.leave() } }
+    }
+
+    /// Checked here too: hit testing does not stop a key, and a button drawn one frame ago can still fire.
+    private func decide(_ decision: String) {
+        guard takesClicks else { return }
+        HookServer.shared.sendApprovalDecision(decision)
     }
 }
 
@@ -518,6 +528,10 @@ struct ApprovalView: View {
 
 struct QuestionView: View {
     @ObservedObject var state: AppState
+    /// True while the card is the island's active view (see `ApprovalView.front`).
+    let front: Bool
+    /// The same guard as the permission card's: the answers are shut for the first 600 ms of each showing of each question.
+    @State private var arm = ClickArm<String>()
     @State private var questionIndex = 0
     // Per-question selected labels (empty = none chosen yet)
     @State private var selections: [[String]] = []
@@ -528,6 +542,9 @@ struct QuestionView: View {
     @FocusState private var otherFieldFocused: Bool
 
     var question: AskQuestion? { state.pendingQuestion }
+    private var cardRequest: String? { question == nil ? nil : ApprovalClickGuard.question(card: state.questionCardId, index: questionIndex) }
+    private var onScreen: Bool { front && state.mode == .expanded }
+    private var takesClicks: Bool { arm.takes(cardRequest, onScreen: onScreen) }
 
     var body: some View {
         ZStack {
@@ -552,7 +569,7 @@ struct QuestionView: View {
                                 .font(.system(size: 10))
                                 .foregroundColor(Color(hex: "#6B7079"))
                         }
-                        Button(state.questionReplyLink) { HookServer.shared.sendQuestionAsk() }
+                        Button(state.questionReplyLink) { if takesClicks { HookServer.shared.sendQuestionAsk() } }
                             .buttonStyle(.plain)
                             .font(.system(size: 10))
                             .foregroundColor(Color(hex: "#6B7079"))
@@ -604,6 +621,8 @@ struct QuestionView: View {
                             .buttonStyle(.plain)
                             .foregroundColor(Color(hex: "#6B7079"))
                         }
+                        // The answers are also new for each step, so a held option never takes the next step's. Not the text above them.
+                        .id(cardRequest)
                     } else if item.hasDescriptions {
                         // Each option on its own row, its description under the label.
                         VStack(alignment: .leading, spacing: 6) {
@@ -635,12 +654,13 @@ struct QuestionView: View {
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(isSelected ? Color(hex: "#22D3EE").opacity(0.55) : Color.white.opacity(0.1), lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
-                                .keyboardShortcut(KeyEquivalent(Character(String(idx + 1))), modifiers: [])
+                                .keyboardShortcut(digitKey(idx))
                             }
                             SecondaryButton("Other…") {
                                 if qi < showOther.count { showOther[qi] = true }
                             }
                         }
+                        .id(cardRequest)
                     } else {
                         ChipFlowLayout(spacing: 6) {
                             ForEach(Array(item.options.enumerated()), id: \.offset) { idx, opt in
@@ -658,12 +678,12 @@ struct QuestionView: View {
                                             .overlay(RoundedRectangle(cornerRadius: 7).stroke(isSelected ? Color(hex: "#22D3EE").opacity(0.55) : Color.white.opacity(0.1), lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
-                                    .keyboardShortcut(KeyEquivalent(Character(String(idx + 1))), modifiers: [])
+                                    .keyboardShortcut(digitKey(idx))
                                 } else {
                                     SecondaryButton(opt.label) {
                                         selectAndProceed(q: q, qi: qi, label: opt.label, isLast: isLast)
                                     }
-                                    .keyboardShortcut(KeyEquivalent(Character(String(idx + 1))), modifiers: [])
+                                    .keyboardShortcut(digitKey(idx))
                                 }
                             }
                             // "Other…" implicit free-text option
@@ -671,6 +691,7 @@ struct QuestionView: View {
                                 if qi < showOther.count { showOther[qi] = true }
                             }
                         }
+                        .id(cardRequest)
                     }
                     // Send/Next — only for multi-select (and not while "Other…" field is open)
                     if isMulti && !curOther {
@@ -679,17 +700,37 @@ struct QuestionView: View {
                         }
                         .disabled(!canProceed)
                         .opacity(canProceed ? 1 : 0.4)
+                        .id(cardRequest)
                     }
                 }
+                // A new question card gets new answers: a press held since the card before answers nothing (an answer goes out as an allow).
+                .id(state.questionCardId)
+                .allowsHitTesting(takesClicks)
                 .padding(.leading, 116)
                 .padding(.trailing, 16)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .task(id: arm.key(cardRequest, onScreen: front && state.mode == .expanded)) {
+            guard let key = arm.key(cardRequest, onScreen: onScreen) else { return }
+            do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }
+            arm.arm(key)
+        }
+        .onChange(of: onScreen) { _, shown in if !shown { arm.leave() } }
         .onAppear { resetQuestionState() }
-        .onChange(of: state.pendingQuestion) { _, _ in resetQuestionState() }
-        .onDisappear { HookServer.shared.releaseQuestionFD() }
+        .onChange(of: state.questionCardId) { _, _ in resetQuestionState() }
+    }
+
+    /// An option's number key, only while the card is on screen: a hidden card must not take a digit typed elsewhere.
+    private func digitKey(_ idx: Int) -> KeyboardShortcut? {
+        onScreen && idx < 9 ? KeyboardShortcut(KeyEquivalent(Character(String(idx + 1))), modifiers: []) : nil
+    }
+
+    /// A held key repeats, and a repeat answers nothing. `isARepeat` raises on an event that is not a key event, so the type is read first.
+    private var isKeyRepeat: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
     }
 
     private func resetQuestionState() {
@@ -701,7 +742,8 @@ struct QuestionView: View {
     }
 
     private func toggleSelection(qi: Int, label: String) {
-        guard qi < selections.count else { return }
+        guard !isKeyRepeat else { return }
+        guard takesClicks, qi < selections.count else { return }
         if let i = selections[qi].firstIndex(of: label) {
             selections[qi].remove(at: i)
         } else {
@@ -711,20 +753,24 @@ struct QuestionView: View {
 
     // Single-select: pick a label and immediately advance/send
     private func selectAndProceed(q: AskQuestion, qi: Int, label: String, isLast: Bool) {
-        guard qi < selections.count else { return }
+        guard !isKeyRepeat else { return }
+        guard takesClicks, qi < selections.count else { return }
         selections[qi] = [label]
         if isLast { sendAnswers(q: q) } else { withAnimation { questionIndex = qi + 1 } }
     }
 
     // Multi-select Send/Next button
     private func proceedFromQuestion(q: AskQuestion, qi: Int, isLast: Bool) {
+        guard !isKeyRepeat else { return }
+        guard takesClicks else { return }
         if isLast { sendAnswers(q: q) } else { withAnimation { questionIndex = qi + 1 } }
     }
 
     // "Other…" confirm
     private func commitOtherAndProceed(q: AskQuestion, qi: Int, isLast: Bool) {
+        guard !isKeyRepeat else { return }
         let text = qi < otherTexts.count ? otherTexts[qi] : ""
-        guard !text.isEmpty else { return }
+        guard takesClicks, !text.isEmpty else { return }
         if qi < selections.count { selections[qi] = [text] }
         if isLast {
             sendAnswers(q: q)

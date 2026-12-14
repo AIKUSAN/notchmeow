@@ -13,14 +13,12 @@ struct ProjectsScreenHost: View {
             .accessibilityIdentifier(ProjectsModel.marker)
     }
 
-    /// A row's click, for the registry's session id (the raw session id, the key `AppState.sessionHosts` uses): that session's waiting approval opens its card, else
-    /// its waiting question, else its own app comes forward. The island is expanded here (the screen is on it), so the view changes and nothing else does.
+    /// A row's click, for the registry's session id (the raw session id, the key `AppState.sessionHosts` uses): the session's request at the front of the queue
+    /// opens its card; a queued one, or none, brings its own app forward (owner decision 5). The island is expanded here (the screen is on it), so the view changes and nothing else does.
     @MainActor static func open(_ session: String) {
         let state = AppState.shared
-        if let approval = state.pendingApproval, ProjectsRegistry.same(approval.sessionId, session) {
-            state.view = .approval
-        } else if state.pendingQuestion != nil, ProjectsRegistry.same(state.questionSessionId, session) {
-            state.view = .question
+        if let front = state.requests.front, ProjectsRegistry.same(front.sessionId, session) {
+            state.view = front.kind == .question ? .question : .approval
         } else {
             AgentTarget.bringForward(session: session)
         }

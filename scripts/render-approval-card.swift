@@ -51,7 +51,7 @@ struct RenderApprovalCard {
         let (botX, botY, botD, _) = botPosition(mode: .expanded, view: .approval, islandW: islandW, islandH: islandH, uploadProgress: 0)
         let island = ZStack(alignment: .topLeading) {
             Color.black
-            ApprovalView(state: state).frame(width: Double(islandW) - 20, height: 98).offset(x: 10, y: 42)
+            ApprovalView(state: state, front: true).frame(width: Double(islandW) - 20, height: 98).offset(x: 10, y: 42)
         }
         .frame(width: islandW, height: islandH, alignment: .topLeading)
         .foregroundColor(Color(hex: "#F5F6F8"))

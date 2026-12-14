@@ -3,6 +3,7 @@
 import type { Feature } from "./bridge";
 import type { ClaudeChatLevel, ClaudeStatus, ClaudeStep, Payer } from "./claude";
 import { ApprovalQueue } from "./claude.ts";
+import { RequestQueue, TAURI_REQUEST_CONFIG } from "./requestqueue.ts";
 import type { BotStateName, IslandMode, IslandViewName } from "./layout";
 import { assignAgentCats } from "../cat/agentcat.ts";
 import { castOf } from "../cat/cast.ts";
@@ -317,6 +318,10 @@ class AppState {
   /** The quick card above the chat's field: the last Fix or Rewrite (companion/quick.ts). Memory only; a new chat keeps it, a dismiss clears it. */
   quickResult: QuickResult | null = null;
   pendingApproval: ApprovalInfo | null = null;
+  /** Every permission request waiting on the notch, in arrival order (B1, core/requestqueue.ts). hooks.ts is its only writer; `pendingApproval` is its oldest approval's card. */
+  requests = new RequestQueue(TAURI_REQUEST_CONFIG);
+  /** The card of each queued request, by request id. Memory only. */
+  approvalCards = new Map<string, ApprovalInfo>();
   /** The Sidekick's note, for the island's `sidekick` view (sub-project F1): a recap or a nudge. Set by the Sidekick when the gate lets it show; the view keeps showing it until the island moves on. */
   sidekickNote: Note | null = null;
 

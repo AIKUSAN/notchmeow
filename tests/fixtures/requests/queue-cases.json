@@ -1,0 +1,3340 @@
+{
+ "cases": [
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "fifo-two-approvals",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "ledgerAnswered",
+        "session": "s1"
+       },
+       {
+        "do": "show",
+        "id": "a2"
+       }
+      ],
+      "front": "a2",
+      "order": [
+       "a2"
+      ]
+     },
+     "ids": [
+      "a1"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "answer-last-goes-overview",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "ledgerAnswered",
+        "session": "s1"
+       },
+       {
+        "do": "overview"
+       }
+      ],
+      "front": null,
+      "order": []
+     },
+     "ids": [
+      "a1"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "same-session-pair-answer-first",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "k1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "k2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a2"
+       }
+      ],
+      "front": "a2",
+      "order": [
+       "a2"
+      ]
+     },
+     "ids": [
+      "a1"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "ledgerAnswered",
+        "session": "s1"
+       },
+       {
+        "do": "overview"
+       }
+      ],
+      "front": null,
+      "order": []
+     },
+     "ids": [
+      "a2"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "question-pushes-approval-aside",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 1000,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "a1",
+       "q1"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "approval-returns-after-question",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 1000,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "a1",
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "ids": [
+      "q1"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "question-stays-put",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "q2",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 3,
+      "session": "s3",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1",
+       "a2",
+       "q2"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": false
+   },
+   "name": "strict-order-without-questionsFirst",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "q1"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "late-receipt-sorts-first",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a2"
+       }
+      ],
+      "front": "a2",
+      "order": [
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "queued-hangup-is-silent",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "ids": [
+      "a2"
+     ],
+     "op": "leave",
+     "reason": "handedOff"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "front-hangup-shows-next",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a2"
+       }
+      ],
+      "front": "a2",
+      "order": [
+       "a2"
+      ]
+     },
+     "ids": [
+      "a1"
+     ],
+     "op": "leave",
+     "reason": "handedOff"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "front-hangup-last-notes-handled",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "noteHandled",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": null,
+      "order": []
+     },
+     "ids": [
+      "a1"
+     ],
+     "op": "leave",
+     "reason": "handedOff"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "front-timeout-last-notes-waiting",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "noteStillWaiting",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": null,
+      "order": [],
+      "removed": [
+       "a1"
+      ]
+     },
+     "now": 115000,
+     "op": "prune"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "queued-expiry-is-silent",
+   "steps": [
+    {
+     "entry": {
+      "at": 50000,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s2",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1",
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "q1",
+      "order": [
+       "q1"
+      ],
+      "removed": [
+       "a1"
+      ]
+     },
+     "now": 115000,
+     "op": "prune"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "front-expiry-shows-next",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 50000,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a2"
+       }
+      ],
+      "front": "a2",
+      "order": [
+       "a2"
+      ],
+      "removed": [
+       "a1"
+      ]
+     },
+     "now": 115000,
+     "op": "prune"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "prune-boundary",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "order": [
+       "a1"
+      ],
+      "removed": []
+     },
+     "now": 114999,
+     "op": "prune"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "noteStillWaiting",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": null,
+      "order": [],
+      "removed": [
+       "a1"
+      ]
+     },
+     "now": 115000,
+     "op": "prune"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "question-leaves-to-overview",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "overview"
+       }
+      ],
+      "front": null,
+      "order": []
+     },
+     "ids": [
+      "q1"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "overview"
+       }
+      ],
+      "front": null,
+      "order": []
+     },
+     "ids": [
+      "q1"
+     ],
+     "op": "leave",
+     "reason": "handedOff"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 3,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "overview"
+       }
+      ],
+      "front": null,
+      "order": [],
+      "removed": [
+       "q1"
+      ]
+     },
+     "now": 120000,
+     "op": "prune"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "cap-hands-back-newest",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a3",
+      "inputKey": "ka3",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 3,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a4",
+      "inputKey": "ka4",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 4,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a5",
+      "inputKey": "ka5",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 5,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a6",
+      "inputKey": "ka6",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 6,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a7",
+      "inputKey": "ka7",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 7,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a8",
+      "inputKey": "ka8",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 8,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a9",
+      "inputKey": "ka9",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 9,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a10",
+      "inputKey": "ka10",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 10,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a11",
+      "inputKey": "ka11",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 11,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a12",
+      "inputKey": "ka12",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 12,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a13",
+      "inputKey": "ka13",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 13,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a14",
+      "inputKey": "ka14",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 14,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a15",
+      "inputKey": "ka15",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 15,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a16",
+      "inputKey": "ka16",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 16,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a17",
+      "inputKey": "ka17",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 17,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": false,
+      "effects": [
+       {
+        "do": "handBack",
+        "id": "a17"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 18,
+      "session": "s2",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "admitted": true,
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16",
+       "q1"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "cap-hand-back-is-no-projects-wait",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a3",
+      "inputKey": "ka3",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 3,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a4",
+      "inputKey": "ka4",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 4,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a5",
+      "inputKey": "ka5",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 5,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a6",
+      "inputKey": "ka6",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 6,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a7",
+      "inputKey": "ka7",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 7,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a8",
+      "inputKey": "ka8",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 8,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a9",
+      "inputKey": "ka9",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 9,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a10",
+      "inputKey": "ka10",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 10,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a11",
+      "inputKey": "ka11",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 11,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a12",
+      "inputKey": "ka12",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 12,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a13",
+      "inputKey": "ka13",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 13,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a14",
+      "inputKey": "ka14",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 14,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a15",
+      "inputKey": "ka15",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 15,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a16",
+      "inputKey": "ka16",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 16,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "admitted": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "counts": false,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "kind": "approval",
+     "op": "countsAsWait"
+    },
+    {
+     "expect": {
+      "counts": true,
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "kind": "question",
+     "op": "countsAsWait"
+    },
+    {
+     "expect": {
+      "front": "a2",
+      "order": [
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "ids": [
+      "a1"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    },
+    {
+     "expect": {
+      "counts": true,
+      "front": "a2",
+      "order": [
+       "a2",
+       "a3",
+       "a4",
+       "a5",
+       "a6",
+       "a7",
+       "a8",
+       "a9",
+       "a10",
+       "a11",
+       "a12",
+       "a13",
+       "a14",
+       "a15",
+       "a16"
+      ]
+     },
+     "kind": "approval",
+     "op": "countsAsWait"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "empty-queue-counts",
+   "steps": [
+    {
+     "expect": {
+      "counts": true,
+      "front": null,
+      "order": []
+     },
+     "kind": "approval",
+     "op": "countsAsWait"
+    },
+    {
+     "expect": {
+      "counts": true,
+      "front": null,
+      "order": []
+     },
+     "kind": "question",
+     "op": "countsAsWait"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "event-resolves-matching-only",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "k1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "k2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "hold": false,
+      "order": [
+       "a1"
+      ],
+      "pillHeld": true,
+      "resolved": [
+       "a2"
+      ]
+     },
+     "inputKey": "k2",
+     "name": "PostToolUse",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "Bash"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "event-holds-same-session",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "k1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "hold": true,
+      "order": [
+       "a1"
+      ],
+      "pillHeld": true,
+      "resolved": []
+     },
+     "inputKey": "k1",
+     "name": "PreToolUse",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "Bash"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "event-other-session-passes",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "k1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "hold": false,
+      "order": [
+       "a1"
+      ],
+      "pillHeld": true,
+      "resolved": []
+     },
+     "inputKey": "k1",
+     "name": "PostToolUse",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s2",
+     "tool": "Bash"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "session-end-clears-session",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "k1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "k2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a3",
+      "inputKey": "k3",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 3,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2",
+       "a3"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a3"
+       }
+      ],
+      "front": "a3",
+      "hold": false,
+      "order": [
+       "a3"
+      ],
+      "pillHeld": true,
+      "resolved": [
+       "a1",
+       "a2"
+      ]
+     },
+     "inputKey": "",
+     "name": "SessionEnd",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "Bash"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "stop-resolves-question",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "overview"
+       }
+      ],
+      "front": null,
+      "hold": false,
+      "order": [],
+      "pillHeld": false,
+      "resolved": [
+       "q1"
+      ]
+     },
+     "inputKey": "",
+     "name": "Stop",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "AskUserQuestion"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "event-other-pill-untouched",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "k1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "hold": false,
+      "order": [
+       "a1"
+      ],
+      "pillHeld": false,
+      "resolved": []
+     },
+     "inputKey": "k1",
+     "name": "Stop",
+     "op": "event",
+     "pill": "agent_codex",
+     "session": "s1",
+     "tool": "Bash"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "card-on-screen",
+   "steps": [
+    {
+     "expanded": true,
+     "expect": {
+      "onScreen": true
+     },
+     "front": "approval",
+     "op": "cardOnScreen",
+     "view": "approval"
+    },
+    {
+     "expanded": true,
+     "expect": {
+      "onScreen": false
+     },
+     "front": "approval",
+     "op": "cardOnScreen",
+     "view": "shelf"
+    },
+    {
+     "expanded": false,
+     "expect": {
+      "onScreen": false
+     },
+     "front": "question",
+     "op": "cardOnScreen",
+     "view": "question"
+    },
+    {
+     "expanded": true,
+     "expect": {
+      "onScreen": false
+     },
+     "front": null,
+     "op": "cardOnScreen",
+     "view": "approval"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 110000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "tauri-approval-expiry-110s",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "order": [
+       "a1"
+      ],
+      "removed": []
+     },
+     "now": 109999,
+     "op": "prune"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "noteStillWaiting",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": null,
+      "order": [],
+      "removed": [
+       "a1"
+      ]
+     },
+     "now": 110000,
+     "op": "prune"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "unknown-id-is-ignored",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "ids": [
+      "zz"
+     ],
+     "op": "leave",
+     "reason": "answered"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "event-question-never-holds",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "q1",
+      "inputKey": "",
+      "kind": "question",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "AskUserQuestion"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "q1"
+       }
+      ],
+      "front": "q1",
+      "order": [
+       "q1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [],
+      "front": "q1",
+      "hold": false,
+      "order": [
+       "q1"
+      ],
+      "pillHeld": true,
+      "resolved": []
+     },
+     "inputKey": "",
+     "name": "PreToolUse",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "AskUserQuestion"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "ties-by-id",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "b",
+      "inputKey": "kb",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 5,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "b"
+       }
+      ],
+      "front": "b",
+      "order": [
+       "b"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a",
+      "inputKey": "ka",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 5,
+      "session": "s2",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a"
+       }
+      ],
+      "front": "a",
+      "order": [
+       "a",
+       "b"
+      ]
+     },
+     "op": "admit"
+    }
+   ]
+  },
+  {
+   "config": {
+    "lifetimeMs": {
+     "approval": 115000,
+     "question": 120000
+    },
+    "maxPerKind": 16,
+    "questionsFirst": true
+   },
+   "name": "session-end-one-release-per-pill",
+   "steps": [
+    {
+     "entry": {
+      "at": 0,
+      "id": "a1",
+      "inputKey": "ka1",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 1,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "show",
+        "id": "a1"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "entry": {
+      "at": 0,
+      "id": "a2",
+      "inputKey": "ka2",
+      "kind": "approval",
+      "pill": "integration_claude",
+      "seq": 2,
+      "session": "s1",
+      "tool": "Bash"
+     },
+     "expect": {
+      "effects": [
+       {
+        "do": "badge",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": "a1",
+      "order": [
+       "a1",
+       "a2"
+      ]
+     },
+     "op": "admit"
+    },
+    {
+     "expect": {
+      "effects": [
+       {
+        "do": "releasePill",
+        "pill": "integration_claude"
+       },
+       {
+        "do": "noteHandled",
+        "pill": "integration_claude"
+       }
+      ],
+      "front": null,
+      "hold": false,
+      "order": [],
+      "pillHeld": false,
+      "resolved": [
+       "a1",
+       "a2"
+      ]
+     },
+     "inputKey": "",
+     "name": "SessionEnd",
+     "op": "event",
+     "pill": "integration_claude",
+     "session": "s1",
+     "tool": "Bash"
+    }
+   ]
+  }
+ ],
+ "constants": {
+  "lifetimeMs": {
+   "mac": {
+    "approval": 115000,
+    "question": 120000
+   },
+   "tauri": {
+    "approval": 110000,
+    "question": 120000
+   }
+  },
+  "maxPerKind": 16
+ },
+ "version": 1
+}

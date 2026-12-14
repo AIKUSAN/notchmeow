@@ -7,15 +7,44 @@ APP=NotchBuddy/Sources/App
 pass=0; fail=0
 has()  { if grep -qF -- "$3" "$APP/$2"; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: [$3] not found in $2"; fi; }
 hasnt(){ if grep -qF -- "$3" "$APP/$2"; then fail=$((fail + 1)); echo "✗ $1: [$3] must not be in $2"; else pass=$((pass + 1)); echo "✓ $1"; fi; }
+# $4 lines carry the text: for what both request cards must each do.
+times(){ n=$(grep -cF -- "$3" "$APP/$2" || true); if [ "$n" = "$4" ]; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: [$3] is on $n lines of $2, not $4"; fi; }
+# $3 is one whole line, or several in this order with nothing between them.
+line() { if grep -qxF -- "$3" "$APP/$2"; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: the line [$3] is not in $2"; fi; }
+block(){ if [[ "$(cat "$APP/$2")" == *"$3"* ]]; then pass=$((pass + 1)); echo "✓ $1"; else fail=$((fail + 1)); echo "✗ $1: these lines are not in $2: [$3]"; fi; }
 
 # The crash fix (upstream d05f22b): the one-hour diff timer runs on the main queue, never on a global queue.
 has   "diff timer on the main queue"            AppState.swift "DispatchQueue.main.asyncAfter(deadline: .now() + 3600, execute: work)"
 hasnt "no global-queue diff timer"              AppState.swift "DispatchQueue.global().asyncAfter(deadline: .now() + 3600"
 
-# The permission card's click guard.
-has   "the buttons take clicks only after the guard" IslandViewContent.swift ".allowsHitTesting(takesClicks)"
-has   "one sleep per request"                   IslandViewContent.swift ".task(id: approval?.token)"
-has   "the guard's own duration"                IslandViewContent.swift "Task.sleep(for: ApprovalClickGuard.duration)"
+# The request cards' guard (ApprovalClickGuard.swift). Every island view stays built, so each card is told when it is in front and counts its 600 ms from then.
+V=IslandViewContent.swift
+has   "the permission card is told when it is in front" $V "ApprovalView(state: state, front: state.view == .approval)"
+has   "the question card is told when it is in front"   $V "QuestionView(state: state, front: state.view == .question)"
+times "on screen means in front and expanded"           $V "private var onScreen: Bool { front && state.mode == .expanded }" 2
+has   "the permission guard is keyed on request and front" $V ".task(id: arm.key(approval?.token, onScreen: front && state.mode == .expanded)) {"
+has   "the question guard is keyed on request and front"   $V ".task(id: arm.key(cardRequest, onScreen: front && state.mode == .expanded)) {"
+has   "each question of a card waits again"             $V "private var cardRequest: String? { question == nil ? nil : ApprovalClickGuard.question(card: state.questionCardId, index: questionIndex) }"
+hasnt "no guard keyed on the request alone"             $V ".task(id: approval?.token)"
+times "the guard's own duration, on both cards"         $V "do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }" 2
+times "the sleep arms the showing it was for"           $V "arm.arm(key)" 2
+line  "the permission card takes clicks only once armed" $V "    private var takesClicks: Bool { arm.takes(approval?.token, onScreen: onScreen) }"
+line  "the question card takes clicks only once armed"   $V "    private var takesClicks: Bool { arm.takes(cardRequest, onScreen: onScreen) }"
+ARMED='do { try await Task.sleep(for: ApprovalClickGuard.duration) } catch { return }
+            arm.arm(key)'
+block "the permission guard sleeps before it arms"      $V "guard let key = arm.key(approval?.token, onScreen: onScreen) else { return }
+            $ARMED"
+block "the question guard sleeps before it arms"        $V "guard let key = arm.key(cardRequest, onScreen: onScreen) else { return }
+            $ARMED"
+times "leaving the screen ends the showing"             $V ".onChange(of: onScreen) { _, shown in if !shown { arm.leave() } }" 2
+times "the buttons take clicks only after the guard"    $V ".allowsHitTesting(takesClicks)" 2
+times "one way to answer a permission"                  $V "HookServer.shared.sendApprovalDecision(" 1
+times "the decision and Next/Send check the guard"      $V "guard takesClicks else { return }" 2
+times "a pick checks the guard"                         $V "guard takesClicks, qi < selections.count else { return }" 2
+has   "a typed answer checks the guard"                 $V "guard takesClicks, !text.isEmpty else { return }"
+times "three options rows use the guarded number key"   $V ".keyboardShortcut(digitKey(idx))" 3
+has   "a number key exists only on screen"              $V "onScreen && idx < 9 ? KeyboardShortcut("
+hasnt "no number key that ignores the screen"           $V ".keyboardShortcut(KeyEquivalent("
 has   "a request carries its token"             IslandTypes.swift "var token = UUID()"
 
 # The question card: descriptions, and the island's height.
@@ -113,7 +142,7 @@ has   "a Claude app request's pill opens the app (B8)"       HookServer.swift "i
 has   "the request keeps the Sidekick's key (B8)"            HookServer.swift "ledgerAgent: HookOrigin.ledgerAgent(rawAgent: rawAgent))"
 has   "the Sidekick hears the click under its key (B8)"      HookServer.swift "Sidekick.shared.approvalAnswered(agentId: asked.ledgerAgent ?? asked.pillId, sessionId: asked.sessionId)"
 has   "a question's relay tags the Claude app session (B8)"  HookServer.swift "# A question from a Claude Code session in the Claude desktop app is tagged as the other events are (B8)"
-has   "the question's link names its app (B8)"               IslandViewContent.swift "Button(state.questionReplyLink) { HookServer.shared.sendQuestionAsk() }"
+has   "the question's link names its app (B8)"               IslandViewContent.swift "Button(state.questionReplyLink) { if takesClicks { HookServer.shared.sendQuestionAsk() } }"
 hasnt "no fixed terminal link is left (B8)"                  IslandViewContent.swift 'Button("Reply in terminal")'
 has   "its tap opens the Claude app by its bundle ID" AgentTarget.swift "if case .app(let id) = host, id == HookOrigin.desktopBundleId"
 has   "Settings does not offer the Claude App pill" PillCatalog.swift "pills.filter { \$0.id != HookOrigin.desktopPill }"

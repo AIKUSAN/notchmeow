@@ -47,6 +47,6 @@ test("the card-less Claude App request is an in-app wait in Projects: it outlast
 
 test("hooks.ts feeds Projects with the step-back's host, else the card-less Claude App word, once and in code", () => {
   const hooks = fs.readFileSync(new URL("../../src/island/hooks.ts", import.meta.url), "utf8");
-  assert.equal(hooks.split("State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, State.pendingApproval?.requestId ?? null));").length - 1, 1);
+  assert.equal(hooks.split("if (!handedBackPastCap) State.projects.hook(payload, stepBack?.host ?? cardlessClaudeAppHost(payload, null));").length - 1, 1);
   assert.match(hooks, /import \{[^}]*cardlessClaudeAppHost[^}]*\} from "\.\.\/core\/openagent\.ts";/);
 });
