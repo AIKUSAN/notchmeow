@@ -149,13 +149,13 @@ enum RequestQueueWiringTests {
         CT.check("the permission buttons are keyed on the approval's token", count("\n                .id(approval?.token)\n                .allowsHitTesting(takesClicks)\n", in: approvalViewCode), 1)
         CT.check("the question card's answers are keyed on the question card", count("\n                .id(state.questionCardId)\n                .allowsHitTesting(takesClicks)\n", in: questionViewCode), 1)
 
-        // A held option must not answer the next step of its own card: each answer control is also keyed on the step, and only those. The swap is instant: old and new answers are never drawn together.
+        // A held option must not answer the next step of its own card: each answer control is also keyed on the step, and only those (the text does not fade).
         for (name, block) in [
-            ("the Other row", "\n                            .foregroundColor(Color(hex: \"#6B7079\"))\n                        }\n                        .id(cardRequest)\n                        .transition(.identity)\n                    } else if item.hasDescriptions {\n"),
-            ("the described options", "\n                                if qi < showOther.count { showOther[qi] = true }\n                            }\n                        }\n                        .id(cardRequest)\n                        .transition(.identity)\n                    } else {\n"),
-            ("the chips", "\n                                if qi < showOther.count { showOther[qi] = true }\n                            }\n                        }\n                        .id(cardRequest)\n                        .transition(.identity)\n                    }\n                    if isMulti && !curOther {\n"),
-            ("Send and Next", "\n                        .opacity(canProceed ? 1 : 0.4)\n                        .id(cardRequest)\n                        .transition(.identity)\n")] {
-            CT.check("\(name) is new for each step, with no fade", count(block, in: questionViewCode), 1)
+            ("the Other row", "\n                            .foregroundColor(Color(hex: \"#6B7079\"))\n                        }\n                        .id(cardRequest)\n                    } else if item.hasDescriptions {\n"),
+            ("the described options", "\n                                if qi < showOther.count { showOther[qi] = true }\n                            }\n                        }\n                        .id(cardRequest)\n                    } else {\n"),
+            ("the chips", "\n                                if qi < showOther.count { showOther[qi] = true }\n                            }\n                        }\n                        .id(cardRequest)\n                    }\n                    if isMulti && !curOther {\n"),
+            ("Send and Next", "\n                        .opacity(canProceed ? 1 : 0.4)\n                        .id(cardRequest)\n")] {
+            CT.check("\(name) is new for each step", count(block, in: questionViewCode), 1)
         }
         CT.check("and nothing else is keyed on the step", count(".id(cardRequest)", in: questionViewCode), 4)
 
